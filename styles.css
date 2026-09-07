@@ -1,0 +1,351 @@
+/* Layout shell ------------------------------------------------------------ */
+
+.amr-settings {
+  display: flex;
+  flex-direction: column;
+}
+
+.amr-section {
+  padding: 0.5em 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.amr-section-details summary.setting-item-heading {
+  padding: 0.4em 0;
+  cursor: pointer;
+}
+
+.amr-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+  padding: 0.25em 0 0.5em 0.25em;
+}
+
+.amr-section-desc {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9em;
+  max-width: 60em;
+  line-height: 1.4;
+}
+
+.amr-empty-state {
+  margin: 0;
+  padding: 0.75em;
+  color: var(--text-muted);
+  font-style: italic;
+  background-color: var(--background-secondary);
+  border-radius: 0.4em;
+}
+
+/* "Add ..." button --------------------------------------------------------- */
+
+.amr-add-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  align-self: flex-start;
+  cursor: pointer;
+  padding: 0.4em 0.75em;
+  border-radius: 0.4em;
+  border: 1px solid var(--interactive-accent);
+  color: var(--interactive-accent);
+  background-color: transparent;
+  font-size: 0.9em;
+}
+
+.amr-add-button:hover {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.amr-add-button-small {
+  font-size: 0.8em;
+  padding: 0.3em 0.6em;
+}
+
+.amr-add-tag-button {
+  align-self: flex-start;
+  cursor: pointer;
+  font-size: 0.8em;
+  padding: 0.2em 0.5em;
+  border-radius: 0.3em;
+  border: 1px dashed var(--background-modifier-border);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.amr-add-tag-button:hover {
+  color: var(--text-normal);
+  border-color: var(--text-muted);
+}
+
+/* Test-it preview bar ------------------------------------------------------- */
+
+.amr-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  padding: 0.6em 0.75em;
+  border-radius: 0.4em;
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.amr-preview-label {
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.amr-preview-result {
+  font-family: var(--font-monospace);
+  font-size: 0.85em;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.amr-preview-result.is-match {
+  color: var(--text-success, var(--color-green));
+}
+
+.amr-preview-result.is-nomatch {
+  color: var(--text-warning, var(--color-orange));
+}
+
+/* Rule cards ---------------------------------------------------------------- */
+
+.amr-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
+
+.amr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.6em 0.75em;
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--background-modifier-border);
+  border-radius: 0.5em;
+  background-color: var(--background-primary-alt, var(--background-secondary));
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.amr-card.is-invalid {
+  border-left-color: var(--text-warning, var(--color-orange));
+}
+
+.amr-card.is-preview-match {
+  border-left-color: var(--text-success, var(--color-green));
+  box-shadow: 0 0 0 1px var(--text-success, var(--color-green));
+}
+
+.amr-subcard {
+  background-color: var(--background-secondary);
+}
+
+.amr-project-card {
+  gap: 0.6em;
+}
+
+.amr-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.amr-card-index {
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.amr-card-actions {
+  display: flex;
+  gap: 0.25em;
+  margin-left: auto;
+}
+
+.amr-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8em;
+  height: 1.8em;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 0.3em;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.amr-icon-button:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.amr-icon-button:active {
+  background-color: var(--background-modifier-active);
+}
+
+.amr-icon-button-danger:hover {
+  background-color: var(--color-red);
+  color: var(--text-on-accent);
+}
+
+.amr-card-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  align-items: flex-start;
+}
+
+.amr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  flex: 1 1 16em;
+  min-width: 12em;
+}
+
+.amr-field-narrow {
+  flex: 0 1 10em;
+  min-width: 8em;
+}
+
+.amr-field-label {
+  font-size: 0.75em;
+  color: var(--text-muted);
+}
+
+.amr-invalid-msg {
+  display: none;
+  font-size: 0.8em;
+  color: var(--text-warning, var(--color-orange));
+}
+
+.amr-card.is-invalid > .amr-invalid-msg {
+  display: block;
+}
+
+/* Advanced (per-rule) options ------------------------------------------------ */
+
+.amr-advanced {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  padding: 0.5em 0.6em;
+  margin-top: 0.1em;
+  border-left: 2px solid var(--background-modifier-border);
+  border-radius: 0.3em;
+  background-color: var(--background-secondary-alt, var(--background-secondary));
+}
+
+.amr-field-advanced {
+  flex: 1 1 14em;
+}
+
+/* Project sub-rules ----------------------------------------------------------- */
+
+.amr-subrules-details {
+  margin-top: 0.25em;
+  margin-left: 0.25em;
+  border-left: 2px solid var(--background-modifier-border);
+  padding-left: 0.6em;
+}
+
+.amr-subrules-summary {
+  cursor: pointer;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0.3em 0;
+}
+
+/* Shared inputs --------------------------------------------------------------- */
+
+.rule_input {
+  width: 100%;
+  padding: 0.4em 0.5em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 0.3em;
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.rule_title {
+  font-weight: bold;
+  margin: 0.25em 0;
+}
+
+.rule_tag_list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  width: 100%;
+}
+
+.rule_tag_row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3em;
+}
+
+/* Timer input ------------------------------------------------------------------ */
+
+.setting-item.timer-setting input[type="text"] {
+  width: auto;
+  min-width: 8ch;
+  max-width: 16ch;
+  font-family: monospace;
+  text-align: center;
+}
+
+/* Details/summary marker --------------------------------------------------------- */
+
+summary {
+  list-style: none;
+  -webkit-appearance: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: "▶";
+  margin-right: 10px;
+  display: inline-block;
+  transition: transform 0.2s;
+  color: var(--text-muted);
+  min-width: 12px;
+}
+
+details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+/* Tutorial ------------------------------------------------------------------------ */
+
+.amr-tutorial-list {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  color: var(--text-muted);
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+
+.amr-tutorial-list code {
+  font-size: 0.95em;
+}

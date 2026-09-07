@@ -1,0 +1,11 @@
+{
+  "id": "auto-mover",
+  "name": "AutoMover Enhanced",
+  "version": "1.1.0",
+  "minAppVersion": "0.15.0",
+  "description": "Move files and notes with specified names into their designated folders according to rules you define. Adds fuzzy folder matching, AND/OR multi-tag rules, and folder-note templates on top of al0cam/AutoMover.",
+  "author": "Al0cam, enhanced by eliaso",
+  "authorUrl": "https://github.com/al0cam",
+  "fundingUrl": "",
+  "isDesktopOnly": false
+}

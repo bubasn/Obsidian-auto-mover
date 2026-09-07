@@ -1,0 +1,135 @@
+import type { MatchStrategy } from "Models/MatchStrategy";
+import folderResolverUtil from "Utils/FolderResolverUtil";
+import loggerUtil from "Utils/LoggerUtil";
+import templaterUtil from "Utils/TemplaterUtil";
+import { TFile, TFolder } from "obsidian";
+import type { App } from "obsidian";
+
+export type MoveOutcome = "moved" | "no_op" | "duplicate" | "invalid_path" | "error" | "ambiguous";
+
+export interface MoveFileOptions {
+	/** Whether fuzzy folder matching should be attempted at all. Defaults to false (exact-path/create-if-missing). */
+	fuzzyMatching?: boolean;
+	/** Strategy used to match an existing sibling folder when the exact destination doesn't exist. */
+	matchStrategy?: MatchStrategy;
+	/** Template applied (as a folder note) only when this move causes a brand-new folder to be created. */
+	templatePath?: string;
+}
+
+class MovingUtil {
+	private static instance: MovingUtil;
+	private app: App;
+
+	private constructor() {}
+
+	public static getInstance(): MovingUtil {
+		if (!MovingUtil.instance) {
+			MovingUtil.instance = new MovingUtil();
+		}
+		return MovingUtil.instance;
+	}
+
+	public init(app: App): void {
+		this.app = app;
+		folderResolverUtil.init(app);
+	}
+
+	public isFile(path: string): boolean {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		return file instanceof TFile;
+	}
+
+	public isFolder(path: string): boolean {
+		return this.app.vault.getAbstractFileByPath(path) instanceof TFolder;
+	}
+
+	public async moveFile(file: TFile, newPath: string, options: MoveFileOptions = {}): Promise<MoveOutcome> {
+		const resolution = folderResolverUtil.resolve(newPath, {
+			fuzzyEnabled: options.fuzzyMatching === true,
+			matchStrategy: options.matchStrategy ?? "startsWith",
+		});
+
+		if (resolution.matchType === "ambiguous") {
+			loggerUtil.warnNotice(
+				`AutoMover: "${file.path}" not moved - multiple folders under "${newPath}" match ambiguously: ${(resolution.candidates ?? []).join(", ")}`,
+			);
+			return "ambiguous";
+		}
+
+		loggerUtil.debug(
+			`Resolved destination for "${file.path}": requested "${newPath}" -> matchType="${resolution.matchType}", chose "${resolution.path}"`,
+		);
+
+		const destinationFolder = resolution.path;
+		const targetPath = `${destinationFolder}/${file.name}`;
+
+		if (file.path === targetPath) {
+			return "no_op";
+		}
+
+		if (this.app.vault.getAbstractFileByPath(targetPath)) {
+			loggerUtil.debug(`Duplicate at "${targetPath}", skipping "${file.path}"`);
+			return "duplicate";
+		}
+
+		const folderWasMissing = !this.isFolder(destinationFolder);
+		if (folderWasMissing) {
+			const created = await this.createMissingFolders(destinationFolder);
+			if (!created) {
+				loggerUtil.error(`Could not create destination folder "${destinationFolder}"`);
+				return "invalid_path";
+			}
+		}
+
+		if (folderWasMissing && resolution.matchType === "created" && options.templatePath) {
+			await templaterUtil.createFolderNote(destinationFolder, options.templatePath);
+		}
+
+		try {
+			await this.app.vault.rename(file, targetPath);
+			return "moved";
+		} catch (e) {
+			loggerUtil.error(`Failed to move "${file.path}" -> "${targetPath}": ${e}`);
+			return "error";
+		}
+	}
+
+	public moveFolder(folder: TFolder, newPath: string): void {
+		if (this.isFolder(newPath)) {
+			this.app.vault.rename(folder, `${newPath}/${folder.name}`);
+		} else {
+			loggerUtil.errorNotice(`Invalid destination path\n${newPath} is not a folder!`);
+		}
+	}
+
+	public createFolder(path: string): TFolder | null {
+		if (!this.isFolder(path)) {
+			this.app.vault.createFolder(path).then((folder) => {
+				return folder;
+			});
+		} else {
+			loggerUtil.errorNotice("Folder already exists");
+		}
+		return null;
+	}
+
+	private splitPath(path: string): string[] {
+		return path.split("/");
+	}
+
+	private async createMissingFolders(path: string): Promise<boolean> {
+		const splitPath = this.splitPath(path);
+		let currentPath = "";
+		for (const folder of splitPath) {
+			currentPath += folder;
+			if (!this.isFolder(currentPath)) {
+				await this.app.vault.createFolder(currentPath);
+			}
+			currentPath += "/";
+		}
+		return this.isFolder(path);
+	}
+}
+
+const movingUtil = MovingUtil.getInstance();
+export default movingUtil;

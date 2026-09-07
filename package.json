@@ -1,0 +1,23 @@
+{
+  "name": "auto-mover-enhanced",
+  "version": "1.1.0",
+  "description": "AutoMover fork: fuzzy folder matching, AND/OR tag rules, and folder-note templates on top of al0cam/AutoMover.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "esbuild": "0.17.3",
+    "obsidian": "latest",
+    "tslib": "2.4.0",
+    "typescript": "4.7.4",
+    "vitest": "^1.6.0"
+  }
+}

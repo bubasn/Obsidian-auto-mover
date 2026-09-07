@@ -1,0 +1,79 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import folderResolverUtil from "Utils/FolderResolverUtil";
+import { createTestApp } from "obsidian";
+import { makeTempVault, mkdirp } from "./testUtils";
+
+let vault: ReturnType<typeof makeTempVault>;
+
+beforeEach(() => {
+	vault = makeTempVault();
+	folderResolverUtil.init(createTestApp(vault.dir));
+});
+
+afterEach(() => {
+	vault.cleanup();
+});
+
+describe("FolderResolverUtil.resolve", () => {
+	it("uses the exact path when it already exists", () => {
+		mkdirp(vault.dir, "Areas/1DL042");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Areas/1DL042", matchType: "exact" });
+	});
+
+	it("fuzzy-matches into an existing sibling folder (startsWith)", () => {
+		mkdirp(vault.dir, "Areas/1DL042 - Programmering");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Areas/1DL042 - Programmering", matchType: "fuzzy" });
+	});
+
+	it("respects the boundary after the prefix - does not match 1DL0421 for code 1DL042", () => {
+		mkdirp(vault.dir, "Areas/1DL0421 - Other Course");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result.matchType).toBe("created");
+		expect(result.path).toBe("Areas/1DL042");
+	});
+
+	it("creates the literal path when there is no match at all", () => {
+		mkdirp(vault.dir, "Areas");
+		const result = folderResolverUtil.resolve("Areas/1DL999", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Areas/1DL999", matchType: "created" });
+	});
+
+	it("fails safe (ambiguous) when multiple sibling folders match", () => {
+		mkdirp(vault.dir, "Areas/1DL999 - Course A");
+		mkdirp(vault.dir, "Areas/1DL999 - Course B");
+		const result = folderResolverUtil.resolve("Areas/1DL999", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result.matchType).toBe("ambiguous");
+		expect(result.candidates).toHaveLength(2);
+		expect(result.candidates).toEqual(
+			expect.arrayContaining(["Areas/1DL999 - Course A", "Areas/1DL999 - Course B"]),
+		);
+	});
+
+	it("does nothing fuzzy when fuzzy matching is disabled, even if a sibling would match", () => {
+		mkdirp(vault.dir, "Areas/1DL042 - Programmering");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: false, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Areas/1DL042", matchType: "created" });
+	});
+
+	it("supports the exact match strategy for case-insensitive sibling matching", () => {
+		mkdirp(vault.dir, "Areas/1dl042");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: true, matchStrategy: "exact" });
+		expect(result).toEqual({ path: "Areas/1dl042", matchType: "fuzzy" });
+	});
+
+	it("supports the endsWith strategy with a boundary before the suffix", () => {
+		mkdirp(vault.dir, "Areas/Programmering - 1DL042");
+		mkdirp(vault.dir, "Areas/Extra1DL042");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: true, matchStrategy: "endsWith" });
+		expect(result).toEqual({ path: "Areas/Programmering - 1DL042", matchType: "fuzzy" });
+	});
+
+	it("supports the contains strategy bounded on both sides", () => {
+		mkdirp(vault.dir, "Areas/Course (1DL042) Archive");
+		mkdirp(vault.dir, "Areas/Course1DL0429Archive");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: true, matchStrategy: "contains" });
+		expect(result).toEqual({ path: "Areas/Course (1DL042) Archive", matchType: "fuzzy" });
+	});
+});
