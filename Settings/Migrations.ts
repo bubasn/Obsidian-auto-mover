@@ -1,45 +1,101 @@
-import { TagRule } from "Models/TagRule";
+import { Rule } from "Models/Rule";
+import { ExclusionRule } from "Models/ExclusionRule";
 import loggerUtil from "Utils/LoggerUtil";
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
+
+function escapeRegExp(value: string): string {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Accepts either the current `{tags, matchMode, folder}` tag-rule shape or the very
+ * old pre-v2 `{regex, folder}` shape (which can still show up under a schemaVersion
+ * that claims 2, e.g. from a hand-edited or partially-migrated data.json) and
+ * normalizes to `{tags, matchMode}` either way. */
+function normalizeOldTagRule(raw: any): { tags: string[]; matchMode: "any" | "all" } {
+	if (Array.isArray(raw?.tags)) {
+		return { tags: raw.tags, matchMode: raw.matchMode === "all" ? "all" : "any" };
+	}
+	return { tags: [raw?.regex ?? ""], matchMode: "any" };
+}
+
+function oldMovingRuleToSubRule(raw: any): Rule {
+	return new Rule({ matchType: "fileName", pattern: raw?.regex ?? "" }, raw?.folder ?? "", [], raw?.matchStrategy, raw?.templatePath);
+}
 
 /**
- * Migrates a raw settings object (freshly loaded from disk, or freshly imported
- * from an exported JSON file) forward to the current schema. Safe to call on
+ * Migrates a raw settings object (freshly loaded from disk, or freshly imported from
+ * an exported JSON file) forward to the current schema. Safe to call on
  * already-current settings - it's version-gated and each step only touches data
  * that's still in the old shape.
  *
- * v1 -> v2: `tagRules` moves from a flat `{regex, folder}` shape (one tag pattern
- * per rule) to `TagRule` (`{tags: string[], matchMode, folder}`), and two new global
- * settings (`fuzzyFolderMatching`, `defaultMatchStrategy`) are introduced.
+ * v1 -> v2: `tagRules` moves from a flat `{regex, folder}` shape (one tag pattern per
+ * rule) to `{tags: string[], matchMode, folder}`, and two new global settings
+ * (`fuzzyFolderMatching`, `defaultMatchStrategy`) are introduced.
  *
- * The tag-rule shape check runs unconditionally, regardless of the stated
- * `schemaVersion` - a data.json can end up with old-shape `{regex, folder}` tag
- * rules under a `schemaVersion: 2` tag (e.g. hand-edited, partially imported, or
- * merged in from another device), and version-gating the coercion would silently
- * leave those rules dead: `RuleMatcherUtil` reads `rule.tags`, finds it missing,
- * logs "no tag patterns", and skips the rule entirely.
+ * v2 -> v3: `movingRules`, `tagRules`, and `projectRules` - three separate rule lists
+ * with three separate settings-UI sections - collapse into one ordered `rules: Rule[]`
+ * list. Every `Rule` carries a `Matcher` (matchType "fileName" | "tag" | "frontmatter")
+ * instead of the type being baked into which array it lived in, and can have its own
+ * sub-rules (of any match type) instead of only project rules being allowed a nested
+ * list. Concatenation order preserves the old precedence (project rules were matched
+ * first, then moving rules, then tag rules). `exclusionRules` moves from a bare
+ * `{regex}` (tested against the file's full path) to the same flat `Matcher` shape,
+ * still tested against the path for its "fileName" type.
  */
 export function migrateSettings(raw: any): any {
 	if (raw == null || typeof raw !== "object") return raw;
 
 	const schemaVersion: number = typeof raw.schemaVersion === "number" ? raw.schemaVersion : 1;
 
-	const oldTagRules: any[] = Array.isArray(raw.tagRules) ? raw.tagRules : [];
-	const migratedCount = oldTagRules.filter((rule) => !Array.isArray(rule?.tags)).length;
-	raw.tagRules = oldTagRules.map((rule) => {
-		if (Array.isArray(rule?.tags)) return rule; // already migrated, leave as-is
-		return new TagRule([rule?.regex ?? ""], "any", rule?.folder ?? "");
-	});
-
-	if (migratedCount > 0) {
-		loggerUtil.info(`Migrated ${migratedCount} tag rule(s) from the old single-tag format to schema v2.`);
-	}
-
 	if (schemaVersion < 2) {
 		if (raw.fuzzyFolderMatching == null) raw.fuzzyFolderMatching = true;
 		if (raw.defaultMatchStrategy == null) raw.defaultMatchStrategy = "startsWith";
 	}
+
+	if (schemaVersion < 3) {
+		const oldProjectRules: any[] = Array.isArray(raw.projectRules) ? raw.projectRules : [];
+		const oldMovingRules: any[] = Array.isArray(raw.movingRules) ? raw.movingRules : [];
+		const oldTagRules: any[] = Array.isArray(raw.tagRules) ? raw.tagRules : [];
+
+		const migratedProjectRules = oldProjectRules.map((p) => {
+			const subRules: any[] = Array.isArray(p?.rules) ? p.rules : [];
+			return new Rule(
+				{ matchType: "frontmatter", frontmatterField: "Project", pattern: `^${escapeRegExp(p?.projectName ?? "")}$` },
+				p?.folder ?? "",
+				subRules.map(oldMovingRuleToSubRule),
+				p?.matchStrategy,
+				p?.templatePath,
+			);
+		});
+
+		const migratedMovingRules = oldMovingRules.map(
+			(m) => new Rule({ matchType: "fileName", pattern: m?.regex ?? "" }, m?.folder ?? "", [], m?.matchStrategy, m?.templatePath),
+		);
+
+		const migratedTagRules = oldTagRules.map((t) => {
+			const { tags, matchMode } = normalizeOldTagRule(t);
+			return new Rule({ matchType: "tag", tags, matchMode }, t?.folder ?? "", [], t?.matchStrategy, t?.templatePath);
+		});
+
+		raw.rules = [...migratedProjectRules, ...migratedMovingRules, ...migratedTagRules];
+		delete raw.projectRules;
+		delete raw.movingRules;
+		delete raw.tagRules;
+
+		const oldExclusionRules: any[] = Array.isArray(raw.exclusionRules) ? raw.exclusionRules : [];
+		raw.exclusionRules = oldExclusionRules.map((e) => new ExclusionRule({ matchType: "fileName", pattern: e?.regex ?? "" }));
+
+		raw.collapseSections = { tutorial: raw.collapseSections?.tutorial ?? false };
+
+		const migratedCount = migratedProjectRules.length + migratedMovingRules.length + migratedTagRules.length;
+		if (migratedCount > 0) {
+			loggerUtil.info(`Migrated ${migratedCount} rule(s) from the old moving/tag/project format to the unified rule model.`);
+		}
+	}
+
+	if (!Array.isArray(raw.rules)) raw.rules = [];
+	if (!Array.isArray(raw.exclusionRules)) raw.exclusionRules = [];
 
 	raw.schemaVersion = CURRENT_SCHEMA_VERSION;
 	return raw;

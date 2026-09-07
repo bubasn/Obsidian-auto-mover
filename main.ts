@@ -2,14 +2,14 @@ import settingsIO from "IO/SettingsIO";
 import * as Settings from "Settings/Settings";
 import { migrateSettings } from "Settings/Migrations";
 import { SettingsTab } from "Settings/SettingsTab";
-import exclusionMatcherUtil from "Utils/ExclusionMatcherUtil";
+import { isMatcherIncomplete } from "Models/Matcher";
 import loggerUtil from "Utils/LoggerUtil";
 import movingUtil, { type MoveOutcome } from "Utils/MovingUtil";
-import ruleMatcherUtil from "Utils/RuleMatcherUtil";
+import ruleEngineUtil from "Utils/RuleEngineUtil";
 import templaterUtil from "Utils/TemplaterUtil";
 import timerUtil from "Utils/TimerUtil";
 import * as obsidian from "obsidian";
-import projectMatcherUtil from "Utils/ProjectMatcherUtil";
+import type { NoteContext } from "Utils/MatcherUtil";
 
 declare module "obsidian" {
 	interface Workspace {
@@ -109,104 +109,35 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		loggerUtil.infoNotice(lines.length === 0 ? "No files needed to be moved." : lines.join("\n"));
 	}
 
+	private buildContext(file: obsidian.TFile): NoteContext {
+		const cache = this.app.metadataCache.getFileCache(file);
+		const tags = cache ? obsidian.getAllTags(cache) : null;
+		return {
+			fileName: file.name,
+			filePath: file.path,
+			tags: tags ?? [],
+			frontmatter: cache?.frontmatter,
+		};
+	}
+
 	isFileExcluded(file: obsidian.TFile): boolean {
-		if (!this.areThereExcludedFolders()) return false;
-		if (!this.areThereRulesToApply()) return false;
-		return exclusionMatcherUtil.isFilePathExcluded(file, this.settings.exclusionRules);
+		if (this.settings.exclusionRules.length === 0) return false;
+		return ruleEngineUtil.isExcluded(this.settings.exclusionRules, this.buildContext(file));
 	}
 
 	async matchAndMoveFile(file: obsidian.TFile): Promise<MoveOutcome | null> {
-		const projectResult = await this.matchAndMoveByProject(file);
-		if (projectResult !== null) return projectResult;
-		const nameResult = await this.matchAndMoveByName(file);
-		if (nameResult !== null) return nameResult;
-		return this.matchAndMoveByTag(file);
-	}
+		const ctx = this.buildContext(file);
+		const match = ruleEngineUtil.findMatchingRule(this.settings.rules, ctx);
+		if (match == null) return null;
 
-	async matchAndMoveByName(file: obsidian.TFile): Promise<MoveOutcome | null> {
-		const rule = ruleMatcherUtil.getMatchingRuleByName(file, this.settings.movingRules);
-		if (rule == null || rule.folder == null) return null;
-		const moveOptions = {
+		const resolution = ruleEngineUtil.resolveDestination(match.rule, ctx);
+		if (resolution.path === "") return null;
+
+		return movingUtil.moveFile(file, resolution.path, {
 			fuzzyMatching: this.settings.fuzzyFolderMatching,
-			matchStrategy: rule.matchStrategy ?? this.settings.defaultMatchStrategy,
-			templatePath: rule.templatePath,
-		};
-		if (ruleMatcherUtil.isRegexGrouped(rule)) {
-			const matches = ruleMatcherUtil.getGroupMatches(file, rule);
-			const finalDestinationPath = ruleMatcherUtil.constructFinalDesinationPath(rule, matches!);
-			return movingUtil.moveFile(file, finalDestinationPath, moveOptions);
-		}
-		return movingUtil.moveFile(file, rule.folder, moveOptions);
-	}
-
-	async matchAndMoveByTag(file: obsidian.TFile): Promise<MoveOutcome | null> {
-		const cache = this.app.metadataCache.getFileCache(file);
-		if (cache == null) return null;
-		const tags = obsidian.getAllTags(cache);
-		if (tags == null || tags.length === 0) return null;
-
-		const tagRule = ruleMatcherUtil.getMatchingTagRule(tags, this.settings.tagRules);
-		if (tagRule == null || tagRule.folder == null) return null;
-
-		const moveOptions = {
-			fuzzyMatching: this.settings.fuzzyFolderMatching,
-			matchStrategy: tagRule.matchStrategy ?? this.settings.defaultMatchStrategy,
-			templatePath: tagRule.templatePath,
-		};
-
-		if (ruleMatcherUtil.isRegexGrouped(tagRule)) {
-			const matches = ruleMatcherUtil.getGroupMatchesForTagRule(tags, tagRule);
-			const finalDestinationPath = ruleMatcherUtil.constructFinalDesinationPath(tagRule, matches!);
-			return movingUtil.moveFile(file, finalDestinationPath, moveOptions);
-		}
-		return movingUtil.moveFile(file, tagRule.folder, moveOptions);
-	}
-
-	async matchAndMoveByProject(file: obsidian.TFile): Promise<MoveOutcome | null> {
-		const cache = this.app.metadataCache.getFileCache(file);
-		if (cache == null) return null;
-		if (cache.frontmatter == null) return null;
-		if (cache.frontmatter.Project == null && cache.frontmatter.project == null) return null;
-
-		const projectName: string = cache.frontmatter.Project || cache.frontmatter.project;
-
-		const projectRule = projectMatcherUtil.getMatchingProjectRule(projectName, this.settings.projectRules);
-		if (projectRule == null || projectRule.folder == null) return null;
-
-		if (projectRule.rules == null || projectRule.rules.length === 0) {
-			loggerUtil.debug("No rules defined, moving to project root");
-			return movingUtil.moveFile(file, projectRule.folder, {
-				fuzzyMatching: this.settings.fuzzyFolderMatching,
-				matchStrategy: projectRule.matchStrategy ?? this.settings.defaultMatchStrategy,
-				templatePath: projectRule.templatePath,
-			});
-		}
-
-		const rule = ruleMatcherUtil.getMatchingRuleByName(file, projectRule.rules);
-
-		if (rule == null || rule.folder === "./") {
-			loggerUtil.debug("No matching rule or './' destination, moving to project root");
-			return movingUtil.moveFile(file, projectRule.folder, {
-				fuzzyMatching: this.settings.fuzzyFolderMatching,
-				matchStrategy: projectRule.matchStrategy ?? this.settings.defaultMatchStrategy,
-				templatePath: projectRule.templatePath,
-			});
-		}
-
-		const moveOptions = {
-			fuzzyMatching: this.settings.fuzzyFolderMatching,
-			matchStrategy: rule.matchStrategy ?? this.settings.defaultMatchStrategy,
-			templatePath: rule.templatePath,
-		};
-
-		if (ruleMatcherUtil.isRegexGrouped(rule)) {
-			const matches = ruleMatcherUtil.getGroupMatches(file, rule);
-			const ruleDesinationPath = ruleMatcherUtil.constructFinalDesinationPath(rule, matches!);
-			const finalDestinationPath = projectMatcherUtil.constructProjectDestinationPath(projectRule, ruleDesinationPath);
-			return movingUtil.moveFile(file, finalDestinationPath, moveOptions);
-		}
-		const finalDestinationPath = projectMatcherUtil.constructProjectDestinationPath(projectRule, rule.folder);
-		return movingUtil.moveFile(file, finalDestinationPath, moveOptions);
+			matchStrategy: resolution.matchStrategy ?? this.settings.defaultMatchStrategy,
+			templatePath: resolution.templatePath,
+		});
 	}
 
 	async asyncloadSettings() {
@@ -220,34 +151,6 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 	}
 
 	areThereRulesToApply(): boolean {
-		return (
-			(this.settings.movingRules.length > 0 &&
-				this.settings.movingRules.some((rule) => rule.regex !== "" && rule.folder !== "")) ||
-			(this.settings.tagRules.length > 0 &&
-				this.settings.tagRules.some((rule) => rule.tags.some((tag) => tag !== "") && rule.folder !== "")) ||
-			this.areThereProjectRulesToApply()
-		);
-	}
-
-	areThereProjectRulesToApply(): boolean {
-		return (
-			this.settings.projectRules.length > 0 &&
-			this.settings.projectRules.some((projectRule) => projectRule.projectName !== "" && projectRule.folder !== "")
-		);
-	}
-
-	areThereExcludedFolders(): boolean {
-		return this.settings.exclusionRules.length > 0;
-	}
-
-	areRulesValid(): boolean {
-		return (
-			this.settings.movingRules.every((rule) => rule.regex !== "" && rule.folder !== "") &&
-			this.settings.tagRules.every((rule) => rule.tags.some((tag) => tag !== "") && rule.folder !== "")
-		);
-	}
-
-	areExcludedFoldersValid(): boolean {
-		return this.settings.exclusionRules.every((rule) => rule.regex !== "");
+		return this.settings.rules.some((rule) => rule.folder !== "" && !isMatcherIncomplete(rule));
 	}
 }

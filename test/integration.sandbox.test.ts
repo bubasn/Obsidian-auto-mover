@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import AutoMoverPlugin from "main";
 import { createTestApp, type FileCache } from "obsidian";
-import { TagRule } from "Models/TagRule";
+import { Rule } from "Models/Rule";
 
 const VAULT_ROOT = "/home/eliaso/Documents/Coding-Projects/Obsidian-dev";
 const SANDBOX = "AutoMover Test Sandbox";
@@ -72,24 +72,34 @@ beforeAll(async () => {
 	write(`${SANDBOX}/OR match note.md`, "---\ntags: [errand]\n---\nOnly needs one of the OR tags.\n");
 	withTags(`${SANDBOX}/OR match note.md`, ["#errand"]);
 
+	write(`${SANDBOX}/Project note.md`, "---\nProject: Website Redesign\n---\nNo sub-rule matches - lands in the project root.\n");
+	fileCaches.set(`${SANDBOX}/Project note.md`, { frontmatter: { Project: "Website Redesign" } });
+
+	write(`${SANDBOX}/Meeting notes.md`, "---\nProject: Website Redesign\n---\nMatches the tag sub-rule - lands in the project's Meetings folder.\n");
+	fileCaches.set(`${SANDBOX}/Meeting notes.md`, { frontmatter: { Project: "Website Redesign" }, tags: [{ tag: "#meeting" }] });
+
 	const app = createTestApp(VAULT_ROOT, fileCaches);
 	plugin = new AutoMoverPlugin(app, { id: "auto-mover", name: "AutoMover Enhanced" });
 	plugin.loadData = async () => ({
+		schemaVersion: 3,
 		moveOnOpen: true,
-		movingRules: [],
 		exclusionRules: [],
-		tagRules: [
-			new TagRule(["#areas/uu/course/(.+)"], "any", `${COURSES}/$1`, undefined, `${SANDBOX}/Templates/Course Overview.md`),
-			new TagRule(["#urgent", "#work"], "all", `${SANDBOX}/Priority Inbox`),
-			new TagRule(["#quick", "#errand"], "any", `${SANDBOX}/Errands`),
+		rules: [
+			new Rule(
+				{ matchType: "frontmatter", frontmatterField: "Project", pattern: "^Website Redesign$" },
+				`${SANDBOX}/Projects/Website Redesign`,
+				[new Rule({ matchType: "tag", tags: ["#meeting"] }, "Meetings")],
+			),
+			new Rule({ matchType: "tag", tags: ["#areas/uu/course/(.+)"] }, `${COURSES}/$1`, [], undefined, `${SANDBOX}/Templates/Course Overview.md`),
+			new Rule({ matchType: "tag", tags: ["#urgent", "#work"], matchMode: "all" }, `${SANDBOX}/Priority Inbox`),
+			new Rule({ matchType: "tag", tags: ["#quick", "#errand"] }, `${SANDBOX}/Errands`),
 		],
-		projectRules: [],
 		automaticMoving: false,
 		timer: null,
 		debugLogging: true,
 		fuzzyFolderMatching: true,
 		defaultMatchStrategy: "startsWith",
-		collapseSections: { tutorial: true, movingRules: true, exclusionRules: true, tagRules: true, projectRules: true },
+		collapseSections: { tutorial: true },
 	});
 
 	await plugin.onload();
@@ -125,5 +135,13 @@ describe("AutoMover sandbox integration (real vault files)", () => {
 
 	it("OR-mode tag rule matches when any listed tag is present", () => {
 		expect(existsInVault(`${SANDBOX}/Errands/OR match note.md`)).toBe(true);
+	});
+
+	it("a frontmatter rule with no matching sub-rule lands in its own folder", () => {
+		expect(existsInVault(`${SANDBOX}/Projects/Website Redesign/Project note.md`)).toBe(true);
+	});
+
+	it("a frontmatter rule's tag sub-rule routes into a folder within the parent's destination", () => {
+		expect(existsInVault(`${SANDBOX}/Projects/Website Redesign/Meetings/Meeting notes.md`)).toBe(true);
 	});
 });

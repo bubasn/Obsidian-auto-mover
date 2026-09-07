@@ -1,4 +1,6 @@
 import { MATCH_STRATEGIES, MATCH_STRATEGY_LABELS, type MatchStrategy } from "Models/MatchStrategy";
+import { attachFileSuggest } from "Utils/FileSuggest";
+import type { App } from "obsidian";
 
 interface AdvancedRuleOptionsTarget {
 	matchStrategy?: MatchStrategy;
@@ -6,16 +8,16 @@ interface AdvancedRuleOptionsTarget {
 }
 
 /**
- * Renders the "advanced" per-rule options shared by moving rules, tag rules, and
- * project rules: an optional fuzzy-folder-match strategy override, and an optional
- * folder-note template applied when this rule causes a brand-new folder to be
- * created. The caller owns the toggle button and the container's visibility - this
- * just fills the container with the fields.
+ * Renders the "advanced" per-rule options: an optional fuzzy-folder-match strategy
+ * override, and an optional folder-note template applied when this rule causes a
+ * brand-new folder to be created. The caller owns the toggle button and the
+ * container's visibility - this just fills the container with the fields.
  */
 export function renderAdvancedRuleOptions(
 	container: HTMLElement,
+	app: App,
 	rule: AdvancedRuleOptionsTarget,
-	debouncedSave: () => void,
+	onChange: () => void,
 ): void {
 	const strategyField = container.createDiv({ cls: "amr-field amr-field-advanced" });
 	strategyField.createEl("label", { text: "Folder match strategy", cls: "amr-field-label" });
@@ -28,7 +30,7 @@ export function renderAdvancedRuleOptions(
 	strategySelect.onchange = (e) => {
 		const value = (e.target as HTMLSelectElement).value;
 		rule.matchStrategy = value === "" ? undefined : (value as MatchStrategy);
-		debouncedSave();
+		onChange();
 	};
 
 	const templateField = container.createDiv({ cls: "amr-field amr-field-advanced" });
@@ -38,8 +40,12 @@ export function renderAdvancedRuleOptions(
 		cls: "rule_input",
 		attr: { placeholder: "Templates/Course Overview.md" },
 	});
-	templateInput.onchange = (e) => {
+	templateInput.addEventListener("change", (e) => {
 		rule.templatePath = (e.target as HTMLInputElement).value || undefined;
-		debouncedSave();
-	};
+		onChange();
+	});
+	attachFileSuggest(app, templateInput, (path) => {
+		rule.templatePath = path || undefined;
+		onChange();
+	});
 }

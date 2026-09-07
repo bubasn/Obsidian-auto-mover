@@ -1,0 +1,143 @@
+import type { ExclusionRule } from "Models/ExclusionRule";
+import type { Rule } from "Models/Rule";
+import type AutoMoverPlugin from "main";
+import { setIcon, setTooltip } from "obsidian";
+import {
+	buildPreviewContext,
+	describeResolution,
+	isPreviewInputEmpty,
+	previewMatch,
+	type PreviewFrontmatterField,
+} from "Utils/PreviewUtil";
+
+export interface GlobalPreviewHandle {
+	update: () => void;
+}
+
+/**
+ * The one "Try it" box for the whole settings tab: fill in a sample file name/path,
+ * tags, and/or frontmatter fields, and it highlights exactly which exclusion or rule
+ * (and, for a rule, which sub-rule chain) would apply, live as you type. `cardRegistry`
+ * is shared with RulesSection/ExclusionsSection so this can find and highlight the
+ * actual rendered card for whatever matched.
+ */
+export function renderGlobalPreview(
+	containerEl: HTMLElement,
+	plugin: AutoMoverPlugin,
+	cardRegistry: Map<Rule | ExclusionRule, HTMLElement>,
+): GlobalPreviewHandle {
+	const box = containerEl.createDiv({ cls: "amr-preview amr-preview-global" });
+	const label = box.createEl("label", { text: "Try it - test a note against every rule", cls: "amr-preview-label" });
+	setTooltip(label, "Checked in the same order as real moves: exclusions first, then rules top to bottom.");
+
+	const row = box.createDiv({ cls: "amr-preview-row" });
+
+	const fileNameField = row.createDiv({ cls: "amr-field" });
+	fileNameField.createEl("label", { text: "File name (or path, for exclusions)", cls: "amr-field-label" });
+	const fileNameInput = fileNameField.createEl("input", {
+		cls: "rule_input",
+		attr: { placeholder: "e.g. Meeting notes.md" },
+	});
+
+	const tagsField = row.createDiv({ cls: "amr-field" });
+	tagsField.createEl("label", { text: "Tags", cls: "amr-field-label" });
+	const tagsInput = tagsField.createEl("input", { cls: "rule_input", attr: { placeholder: "e.g. #meeting" } });
+
+	const frontmatterField = box.createDiv({ cls: "amr-field" });
+	frontmatterField.createEl("label", { text: "Frontmatter fields", cls: "amr-field-label" });
+	const frontmatterList = frontmatterField.createDiv({ cls: "rule_tag_list" });
+	const frontmatterFields: PreviewFrontmatterField[] = [{ field: "", value: "" }];
+
+	const resultEl = box.createDiv({ cls: "amr-preview-result" });
+	const idleText = "Fill in a file name, tags, or a frontmatter field above to see which rule would match.";
+	resultEl.setText(idleText);
+
+	const clearHighlights = () => {
+		for (const el of cardRegistry.values()) el.classList.remove("is-preview-match");
+	};
+
+	const update = () => {
+		clearHighlights();
+		const input = { fileNameOrPath: fileNameInput.value, tagsInput: tagsInput.value, frontmatterFields };
+		if (isPreviewInputEmpty(input)) {
+			resultEl.className = "amr-preview-result";
+			resultEl.setText(idleText);
+			return;
+		}
+
+		const ctx = buildPreviewContext(input);
+		const result = previewMatch(
+			ctx,
+			plugin.settings.rules,
+			plugin.settings.exclusionRules,
+			plugin.settings.fuzzyFolderMatching,
+			plugin.settings.defaultMatchStrategy,
+		);
+
+		if (result == null) {
+			resultEl.className = "amr-preview-result is-nomatch";
+			resultEl.setText("No rule matches - this note would stay in place.");
+			return;
+		}
+
+		if ("excluded" in result) {
+			cardRegistry.get(result.excluded.exclusion)?.classList.add("is-preview-match");
+			resultEl.className = "amr-preview-result is-nomatch";
+			resultEl.setText(`Excluded by exclusion #${result.excluded.index + 1} - this note would never be moved.`);
+			return;
+		}
+
+		for (const rule of result.rule.chain) {
+			cardRegistry.get(rule)?.classList.add("is-preview-match");
+		}
+		resultEl.className = "amr-preview-result is-match";
+		const chainNote = result.rule.chain.length > 1 ? ` via ${result.rule.chain.length} nested rules` : "";
+		resultEl.setText(`Matches${chainNote} → ${describeResolution(result.rule.resolution)}`);
+	};
+
+	const renderFrontmatterRows = () => {
+		frontmatterList.empty();
+		frontmatterFields.forEach((pair, idx) => {
+			const rowEl = frontmatterList.createDiv({ cls: "rule_tag_row" });
+			const fieldInput = rowEl.createEl("input", {
+				cls: "rule_input",
+				value: pair.field,
+				attr: { placeholder: "Field (e.g. Project)" },
+			});
+			const valueInput = rowEl.createEl("input", {
+				cls: "rule_input",
+				value: pair.value,
+				attr: { placeholder: "Value (e.g. Website Redesign)" },
+			});
+			fieldInput.addEventListener("input", () => {
+				pair.field = fieldInput.value;
+				update();
+			});
+			valueInput.addEventListener("input", () => {
+				pair.value = valueInput.value;
+				update();
+			});
+			if (frontmatterFields.length > 1) {
+				const removeButton = rowEl.createEl("button", { cls: "amr-icon-button amr-icon-button-danger" });
+				setIcon(removeButton, "x");
+				setTooltip(removeButton, "Remove this frontmatter field");
+				removeButton.addEventListener("click", () => {
+					frontmatterFields.splice(idx, 1);
+					renderFrontmatterRows();
+					update();
+				});
+			}
+		});
+		const addButton = frontmatterList.createEl("button", { cls: "amr-add-tag-button", text: "+ frontmatter field" });
+		addButton.addEventListener("click", () => {
+			frontmatterFields.push({ field: "", value: "" });
+			renderFrontmatterRows();
+		});
+	};
+	renderFrontmatterRows();
+
+	fileNameInput.addEventListener("input", update);
+	tagsInput.addEventListener("input", update);
+
+	return { update };
+}

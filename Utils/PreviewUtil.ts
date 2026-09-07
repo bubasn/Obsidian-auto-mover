@@ -1,64 +1,21 @@
 import type { MatchStrategy } from "Models/MatchStrategy";
-import type { MovingRule } from "Models/MovingRule";
-import type { TagRule } from "Models/TagRule";
+import type { ExclusionRule } from "Models/ExclusionRule";
+import type { Rule } from "Models/Rule";
 import folderResolverUtil, { type FolderResolution } from "Utils/FolderResolverUtil";
-import ruleMatcherUtil from "Utils/RuleMatcherUtil";
-import type { TFile } from "obsidian";
+import type { NoteContext } from "Utils/MatcherUtil";
+import ruleEngineUtil from "Utils/RuleEngineUtil";
 
-export interface RuleMatchPreview {
-	/** Index into the rule list that was passed in, so the caller can highlight that card. */
-	matchedIndex: number;
-	/** The destination as computed from the rule (after $1/$2 regex-group substitution, before folder resolution). */
-	computedPath: string;
-	/** Where the file would actually land once fuzzy folder matching is applied. */
-	resolution: FolderResolution;
+export interface PreviewFrontmatterField {
+	field: string;
+	value: string;
 }
 
-/**
- * Dry-runs the same "does this rule apply, and where would the file end up" logic
- * `main.ts` uses to actually move files - reused here so the settings UI can preview
- * results without touching the vault. Returns null when no rule in the list matches.
- */
-function previewMatch<R extends { folder: string; matchStrategy?: MatchStrategy }>(
-	rules: R[],
-	findMatch: (rules: R[]) => R | null,
-	getGroupMatches: (rule: R) => RegExpMatchArray | null,
-	fuzzyEnabled: boolean,
-	defaultStrategy: MatchStrategy,
-): RuleMatchPreview | null {
-	const rule = findMatch(rules);
-	if (rule == null) return null;
-
-	const matchedIndex = rules.indexOf(rule);
-	const computedPath = ruleMatcherUtil.isRegexGrouped(rule)
-		? (() => {
-				const matches = getGroupMatches(rule);
-				return matches ? ruleMatcherUtil.constructFinalDesinationPath(rule, matches) : rule.folder;
-			})()
-		: rule.folder;
-
-	const resolution = folderResolverUtil.resolve(computedPath, {
-		fuzzyEnabled,
-		matchStrategy: rule.matchStrategy ?? defaultStrategy,
-	});
-
-	return { matchedIndex, computedPath, resolution };
-}
-
-export function previewMovingRuleMatch(
-	fileName: string,
-	rules: MovingRule[],
-	fuzzyEnabled: boolean,
-	defaultStrategy: MatchStrategy,
-): RuleMatchPreview | null {
-	const fakeFile = { name: fileName } as TFile;
-	return previewMatch(
-		rules,
-		(rs) => ruleMatcherUtil.getMatchingRuleByName(fakeFile, rs),
-		(rule) => ruleMatcherUtil.getGroupMatches(fakeFile, rule),
-		fuzzyEnabled,
-		defaultStrategy,
-	);
+export interface PreviewInput {
+	/** Tested as a file name against Rules, and as a full path against Exclusions - see the field's own label in the UI. */
+	fileNameOrPath: string;
+	/** Raw comma/space separated tags, e.g. "#urgent, #work". */
+	tagsInput: string;
+	frontmatterFields: PreviewFrontmatterField[];
 }
 
 /** Splits a free-typed "#foo, #bar baz" preview input into individual tag strings, each prefixed with "#". */
@@ -70,21 +27,58 @@ export function parsePreviewTags(input: string): string[] {
 		.map((tag) => (tag.startsWith("#") ? tag : `#${tag}`));
 }
 
-export function previewTagRuleMatch(
-	tagsInput: string,
-	rules: TagRule[],
+export function buildPreviewContext(input: PreviewInput): NoteContext {
+	const frontmatter: Record<string, string> = {};
+	for (const { field, value } of input.frontmatterFields) {
+		if (field.trim() !== "") frontmatter[field.trim()] = value;
+	}
+	return {
+		fileName: input.fileNameOrPath,
+		filePath: input.fileNameOrPath,
+		tags: parsePreviewTags(input.tagsInput),
+		frontmatter,
+	};
+}
+
+export function isPreviewInputEmpty(input: PreviewInput): boolean {
+	return input.fileNameOrPath.trim() === "" && input.tagsInput.trim() === "" && input.frontmatterFields.every((f) => f.field.trim() === "");
+}
+
+export interface RulePreviewResult {
+	/** Top-level rule first, then whichever sub-rule (recursively) also matched. */
+	chain: Rule[];
+	path: string;
+	resolution: FolderResolution;
+}
+
+export interface ExclusionPreviewResult {
+	exclusion: ExclusionRule;
+	index: number;
+}
+
+/** Checks exclusions first (same precedence as the real plugin), then rules. */
+export function previewMatch(
+	ctx: NoteContext,
+	rules: Rule[],
+	exclusionRules: ExclusionRule[],
 	fuzzyEnabled: boolean,
 	defaultStrategy: MatchStrategy,
-): RuleMatchPreview | null {
-	const tags = parsePreviewTags(tagsInput);
-	if (tags.length === 0) return null;
-	return previewMatch(
-		rules,
-		(rs) => ruleMatcherUtil.getMatchingTagRule(tags, rs),
-		(rule) => ruleMatcherUtil.getGroupMatchesForTagRule(tags, rule),
+): { excluded: ExclusionPreviewResult } | { rule: RulePreviewResult } | null {
+	const excludedIndex = exclusionRules.findIndex((exclusion) => ruleEngineUtil.isExcluded([exclusion], ctx));
+	if (excludedIndex !== -1) {
+		return { excluded: { exclusion: exclusionRules[excludedIndex], index: excludedIndex } };
+	}
+
+	const match = ruleEngineUtil.findMatchingRule(rules, ctx);
+	if (match == null) return null;
+
+	const destination = ruleEngineUtil.resolveDestination(match.rule, ctx);
+	const resolution = folderResolverUtil.resolve(destination.path, {
 		fuzzyEnabled,
-		defaultStrategy,
-	);
+		matchStrategy: destination.matchStrategy ?? defaultStrategy,
+	});
+
+	return { rule: { chain: destination.chain, path: destination.path, resolution } };
 }
 
 export function describeResolution(resolution: FolderResolution): string {

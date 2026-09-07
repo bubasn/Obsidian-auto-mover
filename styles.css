@@ -116,6 +116,16 @@
   color: var(--text-warning, var(--color-orange));
 }
 
+.amr-preview-global {
+  margin: 0.5em 0 1em 0;
+}
+
+.amr-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+}
+
 /* Rule cards ---------------------------------------------------------------- */
 
 .amr-rule-list {
@@ -143,14 +153,6 @@
 .amr-card.is-preview-match {
   border-left-color: var(--text-success, var(--color-green));
   box-shadow: 0 0 0 1px var(--text-success, var(--color-green));
-}
-
-.amr-subcard {
-  background-color: var(--background-secondary);
-}
-
-.amr-project-card {
-  gap: 0.6em;
 }
 
 .amr-card-header {
@@ -252,21 +254,42 @@
   flex: 1 1 14em;
 }
 
-/* Project sub-rules ----------------------------------------------------------- */
-
-.amr-subrules-details {
-  margin-top: 0.25em;
-  margin-left: 0.25em;
-  border-left: 2px solid var(--background-modifier-border);
-  padding-left: 0.6em;
+.amr-matcher-fields {
+  display: contents;
 }
 
-.amr-subrules-summary {
+/* Sub-rules (any rule can have them, nested to any depth) ---------------------- */
+
+.amr-subrules {
+  margin-top: 0.1em;
+}
+
+.amr-subrules-toggle {
   cursor: pointer;
-  font-size: 0.85em;
+  font-size: 0.8em;
   font-weight: 600;
   color: var(--text-muted);
-  padding: 0.3em 0;
+  background: transparent;
+  border: none;
+  padding: 0.2em 0;
+}
+
+.amr-subrules-toggle:hover {
+  color: var(--text-normal);
+}
+
+.amr-subrules-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  margin-top: 0.4em;
+  margin-left: 0.5em;
+  padding-left: 0.7em;
+  border-left: 2px solid var(--background-modifier-border);
+}
+
+.amr-subrules-body .amr-card {
+  background-color: var(--background-secondary);
 }
 
 /* Shared inputs --------------------------------------------------------------- */

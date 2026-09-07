@@ -1,17 +1,15 @@
 import type { MatchStrategy } from "Models/MatchStrategy";
 import type { ExclusionRule } from "Models/ExclusionRule";
-import type { MovingRule } from "Models/MovingRule";
-import { ProjectRule } from "Models/ProjectRule";
-import type { TagRule } from "Models/TagRule";
+import type { Rule } from "Models/Rule";
 import { CURRENT_SCHEMA_VERSION } from "./Migrations";
 
 export interface AutoMoverSettings {
 	schemaVersion: number;
 	moveOnOpen: boolean;
-	movingRules: MovingRule[];
+	/** Ordered top-level rules - first match wins. Each can carry its own sub-rules, of any match type, to any depth. */
+	rules: Rule[];
+	/** Flat, single-condition "never move this note" checks - tried before any rule. */
 	exclusionRules: ExclusionRule[];
-	tagRules: TagRule[];
-	projectRules: ProjectRule[];
 	automaticMoving: boolean;
 	timer: number | null; // in miliseconds
 	debugLogging: boolean;
@@ -21,20 +19,14 @@ export interface AutoMoverSettings {
 	defaultMatchStrategy: MatchStrategy;
 	collapseSections: {
 		tutorial: boolean;
-		movingRules: boolean;
-		exclusionRules: boolean;
-		tagRules: boolean;
-		projectRules: boolean;
 	};
 }
 
 export const DEFAULT_SETTINGS: Partial<AutoMoverSettings> = {
 	schemaVersion: CURRENT_SCHEMA_VERSION,
 	moveOnOpen: true,
-	movingRules: [],
+	rules: [],
 	exclusionRules: [],
-	tagRules: [],
-	projectRules: [],
 	automaticMoving: false,
 	timer: null,
 	debugLogging: false,
@@ -42,9 +34,5 @@ export const DEFAULT_SETTINGS: Partial<AutoMoverSettings> = {
 	defaultMatchStrategy: "startsWith",
 	collapseSections: {
 		tutorial: false,
-		movingRules: false,
-		exclusionRules: false,
-		tagRules: false,
-		projectRules: false,
 	},
 };

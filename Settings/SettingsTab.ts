@@ -1,12 +1,13 @@
 import settingsIO from "IO/SettingsIO";
 import timerUtil from "Utils/TimerUtil";
 import { MATCH_STRATEGIES, MATCH_STRATEGY_LABELS, type MatchStrategy } from "Models/MatchStrategy";
+import type { ExclusionRule } from "Models/ExclusionRule";
+import type { Rule } from "Models/Rule";
 import type AutoMoverPlugin from "main";
 import { type App, PluginSettingTab, Setting } from "obsidian";
-import { exclusionSection } from "./ExclusionSection";
-import movingRuleSection from "./MovingRuleSection";
-import { tagSection } from "./TagSection";
-import { projectSection } from "./ProjectSection";
+import { renderExclusionsSection } from "./ExclusionsSection";
+import { renderGlobalPreview } from "./GlobalPreview";
+import { renderRulesSection } from "./RulesSection";
 
 export class SettingsTab extends PluginSettingTab {
 	plugin: AutoMoverPlugin;
@@ -16,13 +17,16 @@ export class SettingsTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
+	/**
+	 * Runs once whenever the tab is opened (or Import Settings replaces everything).
+	 * Every routine rule/exclusion edit - add, duplicate, delete, field change - is
+	 * handled incrementally by RulesSection/ExclusionsSection/RuleCard instead of
+	 * calling this again, specifically so the scroll position never resets: rebuilding
+	 * the whole tab via containerEl.empty() discards the DOM nodes you were scrolled
+	 * to, which is what caused the "every click jumps to the top" bug.
+	 */
 	display = () => {
 		const { containerEl } = this;
-		// Every rule-list button (add/duplicate/delete, and a few toggles) re-renders
-		// the whole tab by calling this method again. Rebuilding via containerEl.empty()
-		// discards the scrolled-to DOM nodes, which snaps the view back to the top -
-		// so we save/restore the scroll position across the rebuild.
-		const scrollTop = containerEl.scrollTop;
 		containerEl.empty();
 		containerEl.addClass("amr-settings");
 
@@ -49,8 +53,8 @@ export class SettingsTab extends PluginSettingTab {
 				});
 			});
 
-		const automaticMovingContainer = containerEl.createDiv({});
-		new Setting(automaticMovingContainer)
+		let timerInputEl: HTMLInputElement | null = null;
+		new Setting(containerEl)
 			.setName("Move on a timer")
 			.setDesc(
 				"Repeat \"Move files\" automatically on an interval, formatted hh:mm:ss (e.g. 00:05:00 = every 5 minutes). A timer of 0 does nothing.",
@@ -59,24 +63,39 @@ export class SettingsTab extends PluginSettingTab {
 			.addToggle((cb) =>
 				cb.setValue(this.plugin.settings.automaticMoving).onChange(async (value) => {
 					this.plugin.settings.automaticMoving = value;
+					if (timerInputEl) timerInputEl.disabled = !value;
 					await this.plugin.saveData(this.plugin.settings);
 					this.app.workspace.trigger("AutoMover:automatic-moving-update", this.plugin.settings);
-					this.display();
 				}),
 			)
-			.addText((cb) =>
-				cb
-					.setDisabled(!this.plugin.settings.automaticMoving)
+			.addText((cb) => {
+				timerInputEl = cb.inputEl;
+				cb.setDisabled(!this.plugin.settings.automaticMoving)
 					.setValue(timerUtil.formatTime(this.plugin.settings.timer))
 					.setPlaceholder("hh:mm:ss")
 					.onChange(async (value) => {
 						this.plugin.settings.timer = timerUtil.parseTimeToMs(value);
 						await this.plugin.saveData(this.plugin.settings);
 						this.app.workspace.trigger("AutoMover:automatic-moving-update", this.plugin.settings);
-					}),
-			);
+					});
+			});
 
 		new Setting(containerEl).setName("Folder matching").setHeading();
+
+		const matchStrategySetting = new Setting(containerEl)
+			.setName("Default match strategy")
+			.setDesc("How a rule's destination is matched against existing sibling folders. Each rule's ⚙ button can override this.")
+			.addDropdown((dropdown) => {
+				for (const strategy of MATCH_STRATEGIES) {
+					dropdown.addOption(strategy, MATCH_STRATEGY_LABELS[strategy]);
+				}
+				dropdown.setValue(this.plugin.settings.defaultMatchStrategy);
+				dropdown.onChange(async (value) => {
+					this.plugin.settings.defaultMatchStrategy = value as MatchStrategy;
+					await this.plugin.saveData(this.plugin.settings);
+				});
+			});
+		matchStrategySetting.settingEl.toggleVisibility(this.plugin.settings.fuzzyFolderMatching);
 
 		new Setting(containerEl)
 			.setName("Fuzzy folder matching")
@@ -86,26 +105,10 @@ export class SettingsTab extends PluginSettingTab {
 			.addToggle((cb) =>
 				cb.setValue(this.plugin.settings.fuzzyFolderMatching).onChange(async (value) => {
 					this.plugin.settings.fuzzyFolderMatching = value;
+					matchStrategySetting.settingEl.toggleVisibility(value);
 					await this.plugin.saveData(this.plugin.settings);
-					this.display();
 				}),
 			);
-
-		if (this.plugin.settings.fuzzyFolderMatching) {
-			new Setting(containerEl)
-				.setName("Default match strategy")
-				.setDesc("How a rule's destination is matched against existing sibling folders. Each rule's ⚙ button can override this.")
-				.addDropdown((dropdown) => {
-					for (const strategy of MATCH_STRATEGIES) {
-						dropdown.addOption(strategy, MATCH_STRATEGY_LABELS[strategy]);
-					}
-					dropdown.setValue(this.plugin.settings.defaultMatchStrategy);
-					dropdown.onChange(async (value) => {
-						this.plugin.settings.defaultMatchStrategy = value as MatchStrategy;
-						await this.plugin.saveData(this.plugin.settings);
-					});
-				});
-		}
 
 		new Setting(containerEl).setName("Advanced").setHeading();
 
@@ -156,33 +159,53 @@ export class SettingsTab extends PluginSettingTab {
 
 		const tutorialBody = tutorialDetails.createDiv({ cls: "amr-section-body" });
 		const list = tutorialBody.createEl("ul", { cls: "amr-tutorial-list" });
-		list.createEl("li", { text: "Each section below (moving, tag, project) is tried in that order; within a section, the first matching rule wins." });
+		list.createEl("li", { text: "Every note is checked against Exclusions first - a match there always wins, no rule ever runs." });
+		list.createEl("li", { text: "Otherwise, rules are tried top to bottom; the first one that matches (by file name, tag, or a frontmatter field) wins." });
+		list.createEl("li", { text: "A rule's sub-rules (of any match type) are then tried the same way, top to bottom, against a folder within that rule's own destination - the first matching sub-rule wins, or the note lands directly in the parent's folder if none match." });
 		list.createEl("li", { text: "\"Match\" fields accept a plain substring or a full regex - both \"Scroll\" and \"Scroll \\d+\" work." });
 		list.createEl("li", { text: "Regex capture groups can be reused in the destination folder with $1, $2, etc." });
-		list.createEl("li", { text: "Tag rules can require multiple tags: \"Any tag (OR)\" matches if at least one listed tag is present, \"All tags (AND)\" requires every one." });
+		list.createEl("li", { text: "A tag rule can require multiple tags: \"Any tag (OR)\" matches if at least one listed tag is present, \"All tags (AND)\" requires every one." });
 		list.createEl("li", { text: "Each rule's ⚙ button reveals an optional folder-note template, applied only when that rule causes a brand-new folder to be created." });
-		list.createEl("li", { text: "Use the \"Try it\" box at the top of each rule section to test a sample file name or tag before saving - it shows exactly which rule would match and where the note would end up." });
+		list.createEl("li", { text: "Use the \"Try it\" box below to test a sample file name, tags, or frontmatter field before saving - it shows exactly which rule (and sub-rule) would match, and where the note would end up." });
 
-		tutorialBody.createEl("p", { cls: "rule_title", text: "Examples" });
+		tutorialBody.createEl("p", { cls: "rule_title", text: "Example" });
 		const examplesList = tutorialBody.createEl("ul", { cls: "amr-tutorial-list" });
 		const example1 = examplesList.createEl("li");
-		example1.createSpan({ text: "Move files containing \"Scroll\" into a folder named \"Scrolls\": " });
-		example1.createEl("code", { text: "Scroll" });
+		example1.createSpan({ text: 'A frontmatter rule "Project" = "Website Redesign" → ' });
+		example1.createEl("code", { text: "Projects/Website Redesign" });
+		example1.createSpan({ text: ", with a tag sub-rule for " });
+		example1.createEl("code", { text: "#meeting" });
 		example1.createSpan({ text: " → " });
-		example1.createEl("code", { text: "Scrolls" });
-
-		const example2 = examplesList.createEl("li");
-		example2.createSpan({ text: "Move files containing \"Scroll\" followed by a number into a numbered subfolder: " });
-		example2.createEl("code", { text: "Scroll (\\d+)" });
-		example2.createSpan({ text: " → " });
-		example2.createEl("code", { text: "Scrolls/$1" });
+		example1.createEl("code", { text: "Meetings" });
+		example1.createSpan({
+			text: " routes a project note tagged #meeting into \"Projects/Website Redesign/Meetings\", and every other project note straight into \"Projects/Website Redesign\".",
+		});
 		// TUTORIAL END
 
-		movingRuleSection(containerEl, this.plugin, this.display);
-		tagSection(containerEl, this.plugin, this.display);
-		exclusionSection(containerEl, this.plugin, this.display);
-		projectSection(containerEl, this.plugin, this.display);
+		const cardRegistry = new Map<Rule | ExclusionRule, HTMLElement>();
+		const globalPreview = renderGlobalPreview(containerEl, this.plugin, cardRegistry);
 
-		containerEl.scrollTop = scrollTop;
+		let saveTimeout: ReturnType<typeof setTimeout> | null = null;
+		const onChange = () => {
+			if (saveTimeout) clearTimeout(saveTimeout);
+			saveTimeout = setTimeout(() => {
+				this.plugin.saveData(this.plugin.settings);
+			}, 500);
+			globalPreview.update();
+		};
+
+		renderRulesSection(containerEl, this.plugin, {
+			app: this.app,
+			onChange,
+			registerCard: (rule, el) => cardRegistry.set(rule, el),
+			unregisterCard: (rule) => cardRegistry.delete(rule),
+		});
+
+		renderExclusionsSection(containerEl, this.plugin, {
+			app: this.app,
+			onChange,
+			registerCard: (exclusion, el) => cardRegistry.set(exclusion, el),
+			unregisterCard: (exclusion) => cardRegistry.delete(exclusion),
+		});
 	};
 }

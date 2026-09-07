@@ -1,0 +1,136 @@
+import type { Matcher } from "Models/Matcher";
+import loggerUtil from "Utils/LoggerUtil";
+
+/** Everything about a note that a Matcher might need to look at. */
+export interface NoteContext {
+	/** Just the file name (e.g. "Scroll 42.md") - what a "fileName" Rule matches against. */
+	fileName: string;
+	/** The full vault-relative path - what a "fileName" Exclusion matches against (so a whole folder can be excluded). */
+	filePath: string;
+	/** Tags including the leading "#". */
+	tags: string[];
+	frontmatter?: Record<string, unknown>;
+}
+
+export interface MatchOptions {
+	/** "fileName" matchers test against this field of the context. Rules use "name" (the note's title); exclusions use "path" (so a folder-style pattern excludes everything under it). */
+	fileNameSource: "name" | "path";
+}
+
+const DEFAULT_OPTIONS: MatchOptions = { fileNameSource: "name" };
+
+class MatcherUtil {
+	private static instance: MatcherUtil;
+	private regexCache: Map<string, RegExp> = new Map();
+
+	private constructor() {}
+
+	public static getInstance(): MatcherUtil {
+		if (!MatcherUtil.instance) {
+			MatcherUtil.instance = new MatcherUtil();
+		}
+		return MatcherUtil.instance;
+	}
+
+	private getCompiledRegex(pattern: string): RegExp {
+		if (!this.regexCache.has(pattern)) {
+			this.regexCache.set(pattern, new RegExp(pattern));
+		}
+		return this.regexCache.get(pattern)!;
+	}
+
+	public isValidRegex(pattern: string): boolean {
+		try {
+			new RegExp(pattern);
+			return true;
+		} catch (e) {
+			if (e instanceof SyntaxError) {
+				loggerUtil.error(`Invalid regex pattern: ${e.message}`);
+			}
+			return false;
+		}
+	}
+
+	private frontmatterValueStrings(ctx: NoteContext, field: string): string[] {
+		const value = ctx.frontmatter?.[field];
+		if (value == null) return [];
+		if (Array.isArray(value)) return value.map((v) => String(v));
+		return [String(value)];
+	}
+
+	/** Does `matcher` match this note at all? */
+	public matches(matcher: Matcher, ctx: NoteContext, options: MatchOptions = DEFAULT_OPTIONS): boolean {
+		switch (matcher.matchType) {
+			case "fileName": {
+				if (matcher.pattern === "" || !this.isValidRegex(matcher.pattern)) return false;
+				const source = options.fileNameSource === "path" ? ctx.filePath : ctx.fileName;
+				return this.getCompiledRegex(matcher.pattern).test(source);
+			}
+			case "tag": {
+				const patterns = matcher.tags.filter((p) => p !== "");
+				if (patterns.length === 0) return false;
+				const invalid = patterns.find((p) => !this.isValidRegex(p));
+				if (invalid != null) return false;
+				const patternMatches = (pattern: string) => {
+					const regex = this.getCompiledRegex(pattern);
+					return ctx.tags.some((tag) => regex.test(tag));
+				};
+				return matcher.matchMode === "all" ? patterns.every(patternMatches) : patterns.some(patternMatches);
+			}
+			case "frontmatter": {
+				if (matcher.frontmatterField === "" || matcher.pattern === "" || !this.isValidRegex(matcher.pattern)) return false;
+				const regex = this.getCompiledRegex(matcher.pattern);
+				return this.frontmatterValueStrings(ctx, matcher.frontmatterField).some((value) => regex.test(value));
+			}
+		}
+	}
+
+	/** The capture groups from whichever source string actually matched - used to substitute $1, $2, ... into a destination folder. */
+	public getGroupMatches(matcher: Matcher, ctx: NoteContext, options: MatchOptions = DEFAULT_OPTIONS): RegExpMatchArray | null {
+		switch (matcher.matchType) {
+			case "fileName": {
+				if (matcher.pattern === "" || !this.isValidRegex(matcher.pattern)) return null;
+				const source = options.fileNameSource === "path" ? ctx.filePath : ctx.fileName;
+				return source.match(this.getCompiledRegex(matcher.pattern));
+			}
+			case "tag": {
+				const primary = matcher.tags[0];
+				if (primary == null || primary === "" || !this.isValidRegex(primary)) return null;
+				const regex = this.getCompiledRegex(primary);
+				for (const tag of ctx.tags) {
+					const m = tag.match(regex);
+					if (m) return m;
+				}
+				return null;
+			}
+			case "frontmatter": {
+				if (matcher.frontmatterField === "" || matcher.pattern === "" || !this.isValidRegex(matcher.pattern)) return null;
+				const regex = this.getCompiledRegex(matcher.pattern);
+				for (const value of this.frontmatterValueStrings(ctx, matcher.frontmatterField)) {
+					const m = value.match(regex);
+					if (m) return m;
+				}
+				return null;
+			}
+		}
+	}
+
+	public isTemplateGrouped(template: string): boolean {
+		return /\$\d/.test(template);
+	}
+
+	/**
+	 * Substitutes $1, $2, ... in `template` using the actual capture groups the regex
+	 * engine found (matches[0] is the full match, matches[1..n] are the groups).
+	 */
+	public substituteGroups(template: string, matches: RegExpMatchArray): string {
+		let result = template;
+		for (let i = 1; i < matches.length; i++) {
+			result = result.replace(`$${i}`, matches[i] ?? "");
+		}
+		return result;
+	}
+}
+
+const matcherUtil = MatcherUtil.getInstance();
+export default matcherUtil;
