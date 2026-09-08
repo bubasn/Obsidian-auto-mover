@@ -43,7 +43,11 @@ export function renderGlobalPreview(
 	tagsField.createEl("label", { text: "Tags", cls: "amr-field-label" });
 	const tagsInput = tagsField.createEl("input", { cls: "rule_input", attr: { placeholder: "e.g. #meeting" } });
 
-	const frontmatterField = box.createDiv({ cls: "amr-field" });
+	// Deliberately not ".amr-field" - that class's row-oriented "flex: 1 1 16em" (meant
+	// for a row-direction container) reserves ~16em of *height* here, since `box` is a
+	// column flex container - that's what was causing the large dead space at the
+	// bottom of this preview box.
+	const frontmatterField = box.createDiv({ cls: "amr-preview-frontmatter" });
 	frontmatterField.createEl("label", { text: "Frontmatter fields", cls: "amr-field-label" });
 	const frontmatterList = frontmatterField.createDiv({ cls: "rule_tag_list" });
 	const frontmatterFields: PreviewFrontmatterField[] = [{ field: "", value: "" }];
@@ -72,6 +76,7 @@ export function renderGlobalPreview(
 			plugin.settings.exclusionRules,
 			plugin.settings.fuzzyFolderMatching,
 			plugin.settings.defaultMatchStrategy,
+			plugin.settings.autoCreateFolders,
 		);
 
 		if (result == null) {
@@ -92,7 +97,7 @@ export function renderGlobalPreview(
 		}
 		resultEl.className = "amr-preview-result is-match";
 		const chainNote = result.rule.chain.length > 1 ? ` via ${result.rule.chain.length} nested rules` : "";
-		resultEl.setText(`Matches${chainNote} → ${describeResolution(result.rule.resolution)}`);
+		resultEl.setText(`Matches${chainNote} → ${describeResolution(result.rule.resolution, result.rule.autoCreateFolders)}`);
 	};
 
 	const renderFrontmatterRows = () => {

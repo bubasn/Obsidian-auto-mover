@@ -155,18 +155,20 @@ class SettingsIO {
 		});
 	}
 
+	/**
+	 * `settings` has already been through `migrateSettings()` by the time this runs,
+	 * so it's already in the current (v3+) shape - `rules`/`exclusionRules`, not the
+	 * old `movingRules`/`tagRules`/`projectRules` (those are deleted during
+	 * migration). Validate against the current shape, not the shape being migrated
+	 * away from.
+	 */
 	private validateSettings(settings: any): settings is AutoMoverSettings {
 		if (!settings) return false;
 		if (typeof settings.moveOnOpen !== "boolean") return false;
-		if (!Array.isArray(settings.movingRules)) return false;
+		if (!Array.isArray(settings.rules)) return false;
 		if (!Array.isArray(settings.exclusionRules)) return false;
 		if (typeof settings.automaticMoving !== "boolean") return false;
 		if (settings.timer !== null && typeof settings.timer !== "number") return false;
-		if (!Array.isArray(settings.tagRules)) return false;
-		if (!settings.tagRules.every((rule: any) => Array.isArray(rule?.tags) && typeof rule?.folder === "string")) {
-			return false;
-		}
-		if (!Array.isArray(settings.projectRules)) return false;
 		return true;
 	}
 }

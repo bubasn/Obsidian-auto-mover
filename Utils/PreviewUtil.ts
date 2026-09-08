@@ -49,6 +49,8 @@ export interface RulePreviewResult {
 	chain: Rule[];
 	path: string;
 	resolution: FolderResolution;
+	/** Effective auto-create-folders setting for this match (the matching rule's own override, or the global default) - only meaningful when `resolution.matchType === "created"`. */
+	autoCreateFolders: boolean;
 }
 
 export interface ExclusionPreviewResult {
@@ -63,6 +65,7 @@ export function previewMatch(
 	exclusionRules: ExclusionRule[],
 	fuzzyEnabled: boolean,
 	defaultStrategy: MatchStrategy,
+	defaultAutoCreateFolders: boolean,
 ): { excluded: ExclusionPreviewResult } | { rule: RulePreviewResult } | null {
 	const excludedIndex = exclusionRules.findIndex((exclusion) => ruleEngineUtil.isExcluded([exclusion], ctx));
 	if (excludedIndex !== -1) {
@@ -78,17 +81,26 @@ export function previewMatch(
 		matchStrategy: destination.matchStrategy ?? defaultStrategy,
 	});
 
-	return { rule: { chain: destination.chain, path: destination.path, resolution } };
+	return {
+		rule: {
+			chain: destination.chain,
+			path: destination.path,
+			resolution,
+			autoCreateFolders: destination.autoCreateFolders ?? defaultAutoCreateFolders,
+		},
+	};
 }
 
-export function describeResolution(resolution: FolderResolution): string {
+export function describeResolution(resolution: FolderResolution, autoCreateFolders: boolean): string {
 	switch (resolution.matchType) {
 		case "exact":
 			return `"${resolution.path}" already exists - moves there directly.`;
 		case "fuzzy":
 			return `Routed into existing similar folder "${resolution.path}" (fuzzy match).`;
 		case "created":
-			return `"${resolution.path}" doesn't exist yet - would be created.`;
+			return autoCreateFolders
+				? `"${resolution.path}" doesn't exist yet - would be created.`
+				: `"${resolution.path}" doesn't exist - move would be skipped (auto-create is off).`;
 		case "ambiguous":
 			return `Ambiguous: matches ${(resolution.candidates ?? []).map((c) => `"${c}"`).join(", ")} - move would be skipped.`;
 	}

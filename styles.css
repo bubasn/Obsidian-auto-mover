@@ -5,6 +5,19 @@
   flex-direction: column;
 }
 
+/* `element.hidden = true` sets the `hidden` attribute, which the browser's own
+   stylesheet turns into `display: none` - but that's a user-agent rule, and any
+   author rule of equal-or-higher specificity (e.g. an author `.foo { display: flex }`)
+   always wins over it regardless of selector specificity, since author styles beat
+   user-agent styles by cascade origin alone. Several `.amr-*` classes below set
+   `display: flex` unconditionally, which silently defeated `hidden` on those elements
+   (the sub-rules toggle, the advanced-options row, and the collapsed card body all
+   looked like they "did nothing"). This single higher-specificity rule fixes all of
+   them, present and future, in one place instead of chasing each class individually. */
+.amr-settings [hidden] {
+  display: none;
+}
+
 .amr-section {
   padding: 0.5em 0;
   border-top: 1px solid var(--background-modifier-border);
@@ -20,6 +33,33 @@
   flex-direction: column;
   gap: 0.75em;
   padding: 0.25em 0 0.5em 0.25em;
+}
+
+.amr-section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.amr-section-header .setting-item {
+  border: none;
+  padding: 0;
+  flex: 1 1 auto;
+}
+
+.amr-collapse-all-button {
+  cursor: pointer;
+  font-size: 0.8em;
+  padding: 0.3em 0.6em;
+  border-radius: 0.3em;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.amr-collapse-all-button:hover {
+  color: var(--text-normal);
+  border-color: var(--text-muted);
 }
 
 .amr-section-desc {
@@ -126,6 +166,16 @@
   gap: 0.6em;
 }
 
+/* The frontmatter-fields wrapper inside the (column-direction) `.amr-preview` box -
+   deliberately not ".amr-field", whose "flex: 1 1 16em" is meant for a row-direction
+   container; reused in a column container it reserves ~16em of height regardless of
+   content, which was the cause of the large empty gap at the bottom of this box. */
+.amr-preview-frontmatter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+}
+
 /* Rule cards ---------------------------------------------------------------- */
 
 .amr-rule-list {
@@ -172,6 +222,33 @@
   display: flex;
   gap: 0.25em;
   margin-left: auto;
+}
+
+.amr-collapse-toggle {
+  flex-shrink: 0;
+}
+
+/* Everything below the header - hidden as one block while the card is collapsed. */
+.amr-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+/* Shown only while collapsed - a plain-language overview of the rule (and any
+   sub-rules), so a settings pane full of collapsed cards still reads as a complete
+   picture of how notes get routed. */
+.amr-card-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  font-size: 0.85em;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+}
+
+.amr-card-summary-line {
+  word-break: break-word;
 }
 
 .amr-icon-button {
@@ -225,6 +302,82 @@
 .amr-field-label {
   font-size: 0.75em;
   color: var(--text-muted);
+}
+
+/* Live "Reads as: ..." caption under a pattern field, translating regex capture-group
+   syntax into a plain-language placeholder. */
+.amr-pattern-hint {
+  font-size: 0.75em;
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.amr-field-hint {
+  font-size: 0.75em;
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+/* Wraps a tag-pattern input so its "Reads as" hint sits below it instead of beside it
+   in the row (`.rule_tag_row` is a flex row). */
+.amr-pattern-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Simple-builder fields: a base-value input beside its Exact/Starts with/... dropdown
+   (fileName, tag), or beside a "route into a subfolder" checkbox (folder). */
+.amr-simple-builder-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.amr-simple-builder-row > input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Element+class, not just ".amr-mode-select": ".rule_input" (below) sets `width: 100%`
+   at equal specificity, and being later in the file wins the cascade - which made the
+   select's flex-basis resolve to 100% of the row too. Combined with "no shrink" below,
+   it refused to give up any space, squeezing the base-value input down to nothing. The
+   fixed width also avoids a native <select> sizing itself to its widest *option* (here,
+   "This tag's subtags") regardless of which one is actually selected. */
+select.amr-mode-select {
+  flex: 0 0 auto;
+  width: 10.5em;
+}
+
+.amr-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: 0.85em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.amr-checkbox-label input[type="checkbox"] {
+  margin: 0;
+}
+
+/* "Use simple builder instead" / "Type regex instead" - a manual escape hatch between
+   the two field modes, alongside the automatic regex-syntax detection. */
+.amr-mode-link {
+  display: inline-block;
+  margin-top: 0.15em;
+  font-size: 0.75em;
+  color: var(--text-accent);
+  cursor: pointer;
+}
+
+.amr-mode-link:hover {
+  text-decoration: underline;
 }
 
 .amr-invalid-msg {

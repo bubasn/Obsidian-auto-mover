@@ -4,6 +4,7 @@ import type { App } from "obsidian";
 
 interface AdvancedRuleOptionsTarget {
 	matchStrategy?: MatchStrategy;
+	autoCreateFolders?: boolean;
 	templatePath?: string;
 }
 
@@ -18,6 +19,7 @@ export function renderAdvancedRuleOptions(
 	app: App,
 	rule: AdvancedRuleOptionsTarget,
 	onChange: () => void,
+	templatesFolder?: string,
 ): void {
 	const strategyField = container.createDiv({ cls: "amr-field amr-field-advanced" });
 	strategyField.createEl("label", { text: "Folder match strategy", cls: "amr-field-label" });
@@ -33,19 +35,40 @@ export function renderAdvancedRuleOptions(
 		onChange();
 	};
 
+	const autoCreateField = container.createDiv({ cls: "amr-field amr-field-advanced" });
+	autoCreateField.createEl("label", { text: "Auto-create missing folders", cls: "amr-field-label" });
+	const autoCreateSelect = autoCreateField.createEl("select", { cls: "rule_input" });
+	autoCreateSelect.createEl("option", { text: "(use global default)", value: "" });
+	autoCreateSelect.createEl("option", { text: "On - create the folder if it's missing", value: "on" });
+	autoCreateSelect.createEl("option", { text: "Off - skip the move if it's missing", value: "off" });
+	autoCreateSelect.value = rule.autoCreateFolders == null ? "" : rule.autoCreateFolders ? "on" : "off";
+	autoCreateSelect.onchange = (e) => {
+		const value = (e.target as HTMLSelectElement).value;
+		rule.autoCreateFolders = value === "" ? undefined : value === "on";
+		onChange();
+	};
+
 	const templateField = container.createDiv({ cls: "amr-field amr-field-advanced" });
 	templateField.createEl("label", { text: "Folder-note template (new folders only)", cls: "amr-field-label" });
 	const templateInput = templateField.createEl("input", {
 		value: rule.templatePath ?? "",
 		cls: "rule_input",
-		attr: { placeholder: "Templates/Course Overview.md" },
+		attr: { placeholder: templatesFolder ? `${templatesFolder}/Course Overview.md` : "Templates/Course Overview.md" },
 	});
 	templateInput.addEventListener("change", (e) => {
 		rule.templatePath = (e.target as HTMLInputElement).value || undefined;
 		onChange();
 	});
-	attachFileSuggest(app, templateInput, (path) => {
-		rule.templatePath = path || undefined;
-		onChange();
-	});
+	attachFileSuggest(
+		app,
+		templateInput,
+		(path) => {
+			rule.templatePath = path || undefined;
+			onChange();
+		},
+		{ restrictToFolder: templatesFolder },
+	);
+	if (templatesFolder) {
+		templateField.createEl("span", { cls: "amr-field-hint", text: `Only showing files inside "${templatesFolder}".` });
+	}
 }

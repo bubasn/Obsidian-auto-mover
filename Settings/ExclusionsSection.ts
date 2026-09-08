@@ -1,10 +1,11 @@
 import { ExclusionRule } from "Models/ExclusionRule";
-import { isMatcherIncomplete } from "Models/Matcher";
+import { defaultPatternBuilder, defaultTagBuilder, isMatcherIncomplete } from "Models/Matcher";
 import type AutoMoverPlugin from "main";
 import { attachFolderSuggest } from "Utils/FolderSuggest";
+import { describeExclusion } from "Utils/RuleSummaryUtil";
 import { Setting, setIcon, setTooltip, type App } from "obsidian";
 import { renderMatchTypeSelect, renderMatcherValueFields } from "./MatcherFields";
-import { renumberCardList } from "./RuleCard";
+import { renumberCardList, setAllCardsCollapsed } from "./RuleCard";
 
 export interface ExclusionSectionContext {
 	app: App;
@@ -13,8 +14,12 @@ export interface ExclusionSectionContext {
 	unregisterCard: (exclusion: ExclusionRule) => void;
 }
 
+interface AmrCardEl extends HTMLElement {
+	amrSetCollapsed?: (collapsed: boolean) => void;
+}
+
 function renderExclusionCard(listEl: HTMLElement, exclusion: ExclusionRule, ctx: ExclusionSectionContext, plugin: AutoMoverPlugin): HTMLElement {
-	const card = listEl.createDiv({ cls: "amr-card" });
+	const card = listEl.createDiv({ cls: "amr-card" }) as AmrCardEl;
 	ctx.registerCard(exclusion, card);
 	if (isMatcherIncomplete(exclusion)) card.classList.add("is-invalid");
 	const onFieldChange = () => {
@@ -23,6 +28,10 @@ function renderExclusionCard(listEl: HTMLElement, exclusion: ExclusionRule, ctx:
 	};
 
 	const header = card.createDiv({ cls: "amr-card-header" });
+
+	const collapseToggle = header.createEl("button", { cls: "amr-icon-button amr-collapse-toggle" });
+	setTooltip(collapseToggle, "Collapse/expand this exclusion");
+
 	header.createSpan({ cls: "amr-card-index" });
 	const actions = header.createDiv({ cls: "amr-card-actions" });
 
@@ -49,7 +58,28 @@ function renderExclusionCard(listEl: HTMLElement, exclusion: ExclusionRule, ctx:
 		ctx.onChange();
 	});
 
-	const fields = card.createDiv({ cls: "amr-card-fields" });
+	const body = card.createDiv({ cls: "amr-card-body" });
+	const summary = card.createDiv({ cls: "amr-card-summary" });
+	const renderSummary = () => {
+		summary.empty();
+		summary.createDiv({ cls: "amr-card-summary-line", text: describeExclusion(exclusion) });
+	};
+
+	const applyCollapsed = (collapsed: boolean) => {
+		exclusion.collapsed = collapsed;
+		body.hidden = collapsed;
+		summary.hidden = !collapsed;
+		setIcon(collapseToggle, collapsed ? "chevron-right" : "chevron-down");
+		if (collapsed) renderSummary();
+	};
+	card.amrSetCollapsed = (collapsed: boolean) => {
+		applyCollapsed(collapsed);
+		ctx.onChange();
+	};
+	collapseToggle.addEventListener("click", () => card.amrSetCollapsed?.(!exclusion.collapsed));
+	applyCollapsed(exclusion.collapsed);
+
+	const fields = body.createDiv({ cls: "amr-card-fields" });
 	renderMatchTypeSelect(
 		fields,
 		exclusion,
@@ -62,16 +92,13 @@ function renderExclusionCard(listEl: HTMLElement, exclusion: ExclusionRule, ctx:
 		app: ctx.app,
 		fileNameLabel: "File path",
 		fileNamePlaceholder: "e.g. ^Templates/ or Archive/",
+		fileNameSimplePlaceholder: "e.g. Archive",
 		onChange: onFieldChange,
-		attachFileNameSuggest: (input: HTMLInputElement) =>
-			attachFolderSuggest(ctx.app, input, (path) => {
-				exclusion.pattern = path;
-				onFieldChange();
-			}),
+		attachFileNameSuggest: (input: HTMLInputElement, onChoose: (value: string) => void) => attachFolderSuggest(ctx.app, input, onChoose),
 	};
 	renderMatcherValueFields(valueFieldsContainer, exclusion, matcherFieldOptions);
 
-	const invalidMsg = card.createDiv({ cls: "amr-invalid-msg" });
+	const invalidMsg = body.createDiv({ cls: "amr-invalid-msg" });
 	invalidMsg.setText("Needs a complete match condition to take effect.");
 
 	renumberCardList(listEl);
@@ -80,15 +107,28 @@ function renderExclusionCard(listEl: HTMLElement, exclusion: ExclusionRule, ctx:
 
 export function renderExclusionsSection(containerEl: HTMLElement, plugin: AutoMoverPlugin, ctx: ExclusionSectionContext): void {
 	const section = containerEl.createDiv({ cls: "amr-section" });
-	new Setting(section).setName("Exclusions").setHeading();
+	const sectionHeader = section.createDiv({ cls: "amr-section-header" });
+	new Setting(sectionHeader).setName("Exclusions").setHeading();
+	const collapseAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Collapse all" });
+	const expandAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Expand all" });
+	collapseAllButton.addEventListener("click", () => setAllCardsCollapsed(list, true));
+	expandAllButton.addEventListener("click", () => setAllCardsCollapsed(list, false));
+
 	section.createEl("p", {
 		cls: "amr-section-desc",
 		text: "Notes matching any exclusion below are never moved, no matter what - checked before every rule. Kept deliberately simple: one condition, no folder, no sub-rules.",
 	});
 
-	const addButton = section.createEl("button", { cls: "amr-add-button" });
-	setIcon(addButton.createSpan(), "plus");
-	addButton.createSpan({ text: "Add exclusion" });
+	function createAddButton(): HTMLButtonElement {
+		const button = section.createEl("button", { cls: "amr-add-button" });
+		setIcon(button.createSpan(), "plus");
+		button.createSpan({ text: "Add exclusion" });
+		return button;
+	}
+
+	// Top + bottom, same reasoning as RulesSection.ts's "Add rule" - avoids scrolling
+	// back up to the top just to add another exclusion once the list is already long.
+	const topAddButton = createAddButton();
 
 	const list = section.createDiv({ cls: "amr-rule-list" });
 
@@ -97,15 +137,21 @@ export function renderExclusionsSection(containerEl: HTMLElement, plugin: AutoMo
 		emptyState = list.createEl("p", { cls: "amr-empty-state", text: "No exclusions - every note is eligible to be moved." });
 	}
 
-	addButton.addEventListener("click", () => {
+	const bottomAddButton = createAddButton();
+
+	const addExclusion = () => {
 		emptyState?.remove();
 		emptyState = null;
 		const exclusion = new ExclusionRule();
+		exclusion.patternBuilder = defaultPatternBuilder();
+		exclusion.tagBuilders = [defaultTagBuilder()];
 		plugin.settings.exclusionRules.push(exclusion);
 		renderExclusionCard(list, exclusion, ctx, plugin);
 		renumberCardList(list);
 		ctx.onChange();
-	});
+	};
+	topAddButton.addEventListener("click", addExclusion);
+	bottomAddButton.addEventListener("click", addExclusion);
 
 	for (const exclusion of plugin.settings.exclusionRules) {
 		renderExclusionCard(list, exclusion, ctx, plugin);

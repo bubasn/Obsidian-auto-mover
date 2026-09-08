@@ -17,6 +17,10 @@ export interface AutoMoverSettings {
 	fuzzyFolderMatching: boolean;
 	/** Global default match strategy used when a rule doesn't specify its own. */
 	defaultMatchStrategy: MatchStrategy;
+	/** Global default for whether a move may create missing destination folders. Each rule's ⚙ options can override this. Off = skip the move (fail-safe) instead of creating anything. */
+	autoCreateFolders: boolean;
+	/** Restricts the folder-note template picker (a rule's ⚙ options) to files inside this folder. Empty = search the whole vault. */
+	templatesFolder: string;
 	collapseSections: {
 		tutorial: boolean;
 	};
@@ -32,6 +36,8 @@ export const DEFAULT_SETTINGS: Partial<AutoMoverSettings> = {
 	debugLogging: false,
 	fuzzyFolderMatching: true,
 	defaultMatchStrategy: "startsWith",
+	autoCreateFolders: true,
+	templatesFolder: "",
 	collapseSections: {
 		tutorial: false,
 	},

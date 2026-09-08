@@ -5,13 +5,15 @@ import templaterUtil from "Utils/TemplaterUtil";
 import { TFile, TFolder } from "obsidian";
 import type { App } from "obsidian";
 
-export type MoveOutcome = "moved" | "no_op" | "duplicate" | "invalid_path" | "error" | "ambiguous";
+export type MoveOutcome = "moved" | "no_op" | "duplicate" | "invalid_path" | "error" | "ambiguous" | "folder_missing";
 
 export interface MoveFileOptions {
 	/** Whether fuzzy folder matching should be attempted at all. Defaults to false (exact-path/create-if-missing). */
 	fuzzyMatching?: boolean;
 	/** Strategy used to match an existing sibling folder when the exact destination doesn't exist. */
 	matchStrategy?: MatchStrategy;
+	/** Whether a missing destination folder may be created. Defaults to true (today's behavior) - false skips the move instead, fail-safe, same as an ambiguous fuzzy match. */
+	autoCreateFolders?: boolean;
 	/** Template applied (as a folder note) only when this move causes a brand-new folder to be created. */
 	templatePath?: string;
 }
@@ -74,6 +76,10 @@ class MovingUtil {
 
 		const folderWasMissing = !this.isFolder(destinationFolder);
 		if (folderWasMissing) {
+			if (options.autoCreateFolders === false) {
+				loggerUtil.debug(`"${file.path}" not moved - destination folder "${destinationFolder}" doesn't exist and auto-create is off.`);
+				return "folder_missing";
+			}
 			const created = await this.createMissingFolders(destinationFolder);
 			if (!created) {
 				loggerUtil.error(`Could not create destination folder "${destinationFolder}"`);

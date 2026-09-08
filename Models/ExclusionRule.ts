@@ -1,4 +1,4 @@
-import { createMatcher, type Matcher } from "./Matcher";
+import { createMatcher, type Matcher, type PatternBuilderState, type TagBuilderState } from "./Matcher";
 import type { MatchType } from "./MatchType";
 
 /**
@@ -13,6 +13,10 @@ export class ExclusionRule implements Matcher {
 	public tags: string[];
 	public matchMode: Matcher["matchMode"];
 	public frontmatterField: string;
+	public patternBuilder?: PatternBuilderState;
+	public tagBuilders?: (TagBuilderState | undefined)[];
+	/** Whether this exclusion's card is collapsed in the settings UI. */
+	public collapsed: boolean;
 
 	constructor(matcher?: Partial<Matcher>) {
 		const base = createMatcher(matcher?.matchType);
@@ -21,5 +25,8 @@ export class ExclusionRule implements Matcher {
 		this.tags = matcher?.tags && matcher.tags.length > 0 ? matcher.tags : base.tags;
 		this.matchMode = matcher?.matchMode ?? base.matchMode;
 		this.frontmatterField = matcher?.frontmatterField ?? base.frontmatterField;
+		this.patternBuilder = matcher?.patternBuilder ?? base.patternBuilder;
+		this.tagBuilders = matcher?.tagBuilders ?? base.tagBuilders;
+		this.collapsed = false;
 	}
 }

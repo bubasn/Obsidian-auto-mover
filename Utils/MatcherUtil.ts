@@ -121,12 +121,16 @@ class MatcherUtil {
 
 	/**
 	 * Substitutes $1, $2, ... in `template` using the actual capture groups the regex
-	 * engine found (matches[0] is the full match, matches[1..n] are the groups).
+	 * engine found (matches[0] is the full match, matches[1..n] are the groups). Goes
+	 * from the highest group number down to 1 and replaces every occurrence (not just
+	 * the first) - highest-first so "$10" is consumed whole instead of "$1" inside it
+	 * matching first and corrupting it, and "replace every occurrence" so a template
+	 * that reuses the same group twice (e.g. "Scrolls/$1/$1-copy") substitutes both.
 	 */
 	public substituteGroups(template: string, matches: RegExpMatchArray): string {
 		let result = template;
-		for (let i = 1; i < matches.length; i++) {
-			result = result.replace(`$${i}`, matches[i] ?? "");
+		for (let i = matches.length - 1; i >= 1; i--) {
+			result = result.split(`$${i}`).join(matches[i] ?? "");
 		}
 		return result;
 	}

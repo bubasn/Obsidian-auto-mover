@@ -1,5 +1,6 @@
 import settingsIO from "IO/SettingsIO";
 import timerUtil from "Utils/TimerUtil";
+import { attachFolderSuggest } from "Utils/FolderSuggest";
 import { MATCH_STRATEGIES, MATCH_STRATEGY_LABELS, type MatchStrategy } from "Models/MatchStrategy";
 import type { ExclusionRule } from "Models/ExclusionRule";
 import type { Rule } from "Models/Rule";
@@ -110,6 +111,39 @@ export class SettingsTab extends PluginSettingTab {
 				}),
 			);
 
+		new Setting(containerEl)
+			.setName("Auto-create missing folders")
+			.setDesc(
+				"When a rule's destination folder doesn't exist yet, create it. Turn this off to skip the move instead (fail-safe, same as an ambiguous fuzzy match) until the folder exists. Each rule's ⚙ button can override this.",
+			)
+			.addToggle((cb) =>
+				cb.setValue(this.plugin.settings.autoCreateFolders).onChange(async (value) => {
+					this.plugin.settings.autoCreateFolders = value;
+					await this.plugin.saveData(this.plugin.settings);
+				}),
+			);
+
+		new Setting(containerEl).setName("Templates").setHeading();
+
+		new Setting(containerEl)
+			.setName("Templates folder")
+			.setDesc(
+				"Restrict the folder-note template picker (each rule's ⚙ options) to files inside this folder, instead of searching the whole vault. Leave blank to search everywhere.",
+			)
+			.addText((cb) => {
+				cb.setValue(this.plugin.settings.templatesFolder)
+					.setPlaceholder("e.g. Templates")
+					.onChange(async (value) => {
+						this.plugin.settings.templatesFolder = value;
+						await this.plugin.saveData(this.plugin.settings);
+					});
+				attachFolderSuggest(this.app, cb.inputEl, async (path) => {
+					this.plugin.settings.templatesFolder = path;
+					cb.setValue(path);
+					await this.plugin.saveData(this.plugin.settings);
+				});
+			});
+
 		new Setting(containerEl).setName("Advanced").setHeading();
 
 		new Setting(containerEl)
@@ -162,8 +196,15 @@ export class SettingsTab extends PluginSettingTab {
 		list.createEl("li", { text: "Every note is checked against Exclusions first - a match there always wins, no rule ever runs." });
 		list.createEl("li", { text: "Otherwise, rules are tried top to bottom; the first one that matches (by file name, tag, or a frontmatter field) wins." });
 		list.createEl("li", { text: "A rule's sub-rules (of any match type) are then tried the same way, top to bottom, against a folder within that rule's own destination - the first matching sub-rule wins, or the note lands directly in the parent's folder if none match." });
-		list.createEl("li", { text: "\"Match\" fields accept a plain substring or a full regex - both \"Scroll\" and \"Scroll \\d+\" work." });
-		list.createEl("li", { text: "Regex capture groups can be reused in the destination folder with $1, $2, etc." });
+		list.createEl("li", {
+			text: "File name and tag conditions use a plain builder (Exact/Starts with/.../subtags) by default - no regex needed. Type actual regex syntax into the value field and it switches to a raw regex field automatically; \"Type regex instead\"/\"Use simple builder instead\" also switches manually.",
+		});
+		list.createEl("li", {
+			text: "A tag's \"This tag's subtags\" mode matches only tags nested under it (at any depth), not the tag itself - give the exact tag and its subtags separate rules if both need to route somewhere.",
+		});
+		list.createEl("li", {
+			text: "The destination folder has the same idea: a plain base folder, plus a \"Route into a subfolder named after the match\" checkbox that names the subfolder after whatever the subtag/starts-with/ends-with condition matched. Typing \"$\" into the base field (or switching manually) drops to a raw folder field with $1, $2, etc.",
+		});
 		list.createEl("li", { text: "A tag rule can require multiple tags: \"Any tag (OR)\" matches if at least one listed tag is present, \"All tags (AND)\" requires every one." });
 		list.createEl("li", { text: "Each rule's ⚙ button reveals an optional folder-note template, applied only when that rule causes a brand-new folder to be created." });
 		list.createEl("li", { text: "Use the \"Try it\" box below to test a sample file name, tags, or frontmatter field before saving - it shows exactly which rule (and sub-rule) would match, and where the note would end up." });
@@ -199,6 +240,8 @@ export class SettingsTab extends PluginSettingTab {
 			onChange,
 			registerCard: (rule, el) => cardRegistry.set(rule, el),
 			unregisterCard: (rule) => cardRegistry.delete(rule),
+			templatesFolder: this.plugin.settings.templatesFolder || undefined,
+			autoCreateFoldersDefault: this.plugin.settings.autoCreateFolders,
 		});
 
 		renderExclusionsSection(containerEl, this.plugin, {

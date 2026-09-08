@@ -2,7 +2,6 @@ import settingsIO from "IO/SettingsIO";
 import * as Settings from "Settings/Settings";
 import { migrateSettings } from "Settings/Migrations";
 import { SettingsTab } from "Settings/SettingsTab";
-import { isMatcherIncomplete } from "Models/Matcher";
 import loggerUtil from "Utils/LoggerUtil";
 import movingUtil, { type MoveOutcome } from "Utils/MovingUtil";
 import ruleEngineUtil from "Utils/RuleEngineUtil";
@@ -23,6 +22,7 @@ const OUTCOME_LABELS: Partial<Record<MoveOutcome, string>> = {
 	invalid_path: "failed to move",
 	error: "failed to move",
 	ambiguous: "skipped - ambiguous folder match (check console)",
+	folder_missing: "skipped - destination folder doesn't exist and auto-create is off",
 };
 
 export default class AutoMoverPlugin extends obsidian.Plugin {
@@ -37,9 +37,6 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		this.addSettingTab(new SettingsTab(this.app, this));
 
 		this.automaticMoving();
-
-		if (!this.areMovingTriggersEnabled()) return;
-		if (!this.areThereRulesToApply()) return;
 
 		this.registerEvent(
 			this.app.workspace.on("file-open", async (file: obsidian.TFile) => {
@@ -136,6 +133,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		return movingUtil.moveFile(file, resolution.path, {
 			fuzzyMatching: this.settings.fuzzyFolderMatching,
 			matchStrategy: resolution.matchStrategy ?? this.settings.defaultMatchStrategy,
+			autoCreateFolders: resolution.autoCreateFolders ?? this.settings.autoCreateFolders,
 			templatePath: resolution.templatePath,
 		});
 	}
@@ -145,12 +143,4 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 	}
 
 	async onunload() {}
-
-	areMovingTriggersEnabled(): boolean {
-		return this.settings.moveOnOpen;
-	}
-
-	areThereRulesToApply(): boolean {
-		return this.settings.rules.some((rule) => rule.folder !== "" && !isMatcherIncomplete(rule));
-	}
 }

@@ -174,6 +174,37 @@ describe("MovingUtil.moveFile", () => {
 		expect(exists(vault.dir, "Areas/1DL999/1DL999.md")).toBe(false);
 	});
 
+	it("skips the move and creates nothing when the destination is missing and autoCreateFolders is false", async () => {
+		mkdirp(vault.dir, "Areas");
+		writeFile(vault.dir, "note.md", "hello");
+		movingUtil.init(createTestApp(vault.dir));
+
+		const outcome = await movingUtil.moveFile(getFile(vault.dir, "note.md"), "Areas/1DL999", {
+			fuzzyMatching: true,
+			matchStrategy: "startsWith",
+			autoCreateFolders: false,
+		});
+
+		expect(outcome).toBe("folder_missing");
+		expect(exists(vault.dir, "note.md")).toBe(true);
+		expect(exists(vault.dir, "Areas/1DL999")).toBe(false);
+	});
+
+	it("still moves into an already-existing destination even when autoCreateFolders is false", async () => {
+		mkdirp(vault.dir, "Areas/1DL042");
+		writeFile(vault.dir, "note.md", "hello");
+		movingUtil.init(createTestApp(vault.dir));
+
+		const outcome = await movingUtil.moveFile(getFile(vault.dir, "note.md"), "Areas/1DL042", {
+			fuzzyMatching: true,
+			matchStrategy: "startsWith",
+			autoCreateFolders: false,
+		});
+
+		expect(outcome).toBe("moved");
+		expect(exists(vault.dir, "Areas/1DL042/note.md")).toBe(true);
+	});
+
 	it("does not create a folder note when the destination already existed (fuzzy or exact match)", async () => {
 		mkdirp(vault.dir, "Areas/1DL042 - Programmering");
 		writeFile(vault.dir, "note.md", "hello");

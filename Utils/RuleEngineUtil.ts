@@ -7,6 +7,7 @@ export interface DestinationResolution {
 	/** Final destination folder path, after $1/$2 substitution and sub-rule nesting - not yet resolved against the vault's actual folders (that's FolderResolverUtil's job). */
 	path: string;
 	matchStrategy?: MatchStrategy;
+	autoCreateFolders?: boolean;
 	templatePath?: string;
 	/** The rule (and, if a sub-rule matched, its chain of ancestors first) that produced this destination - top-level rule first. */
 	chain: Rule[];
@@ -58,20 +59,35 @@ class RuleEngineUtil {
 	 * match `ctx`, descending into whichever sub-rule (recursively) also matches -
 	 * the first matching sub-rule at each level wins, same as top-level rules. A
 	 * sub-rule folder of "./" (or "") means "stay at the parent's resolved folder".
+	 * `inheritedMatchStrategy`/`inheritedAutoCreateFolders` carry the nearest
+	 * ancestor's override down so a sub-rule that doesn't set its own still gets it,
+	 * per `Rule.matchStrategy`'s doc comment ("or the parent rule's, for a sub-rule")
+	 * - only a sub-rule with no ancestor override at all falls through to the global
+	 * default.
 	 */
-	public resolveDestination(rule: Rule, ctx: NoteContext, parentPath: string | null = null, chain: Rule[] = []): DestinationResolution {
+	public resolveDestination(
+		rule: Rule,
+		ctx: NoteContext,
+		parentPath: string | null = null,
+		chain: Rule[] = [],
+		inheritedMatchStrategy?: MatchStrategy,
+		inheritedAutoCreateFolders?: boolean,
+	): DestinationResolution {
 		const resolvedPath = parentPath == null ? this.ownSegment(rule, ctx) : this.joinFolders(parentPath, this.ownSegment(rule, ctx));
 		const nextChain = [...chain, rule];
+		const effectiveMatchStrategy = rule.matchStrategy ?? inheritedMatchStrategy;
+		const effectiveAutoCreateFolders = rule.autoCreateFolders ?? inheritedAutoCreateFolders;
 
 		for (const sub of rule.subRules) {
 			if (matcherUtil.matches(sub, ctx)) {
-				return this.resolveDestination(sub, ctx, resolvedPath, nextChain);
+				return this.resolveDestination(sub, ctx, resolvedPath, nextChain, effectiveMatchStrategy, effectiveAutoCreateFolders);
 			}
 		}
 
 		return {
 			path: resolvedPath,
-			matchStrategy: rule.matchStrategy,
+			matchStrategy: effectiveMatchStrategy,
+			autoCreateFolders: effectiveAutoCreateFolders,
 			templatePath: rule.templatePath,
 			chain: nextChain,
 		};
