@@ -2,6 +2,7 @@ import type { ExclusionRule } from "Models/ExclusionRule";
 import type { Rule } from "Models/Rule";
 import type AutoMoverPlugin from "main";
 import { setIcon, setTooltip } from "obsidian";
+import { attachTagSuggest } from "Utils/TagSuggest";
 import {
 	buildPreviewContext,
 	describeResolution,
@@ -39,9 +40,13 @@ export function renderGlobalPreview(
 		attr: { placeholder: "e.g. Meeting notes.md" },
 	});
 
+	// A row per tag, same shape as the frontmatter fields below - lets a note's tags be
+	// entered (and autocompleted) one at a time instead of packed into one comma/space
+	// separated string, matching how a rule's own tag conditions can list several.
 	const tagsField = row.createDiv({ cls: "amr-field" });
 	tagsField.createEl("label", { text: "Tags", cls: "amr-field-label" });
-	const tagsInput = tagsField.createEl("input", { cls: "rule_input", attr: { placeholder: "e.g. #meeting" } });
+	const tagsList = tagsField.createDiv({ cls: "rule_tag_list" });
+	const previewTags: string[] = [""];
 
 	// Deliberately not ".amr-field" - that class's row-oriented "flex: 1 1 16em" (meant
 	// for a row-direction container) reserves ~16em of *height* here, since `box` is a
@@ -57,12 +62,12 @@ export function renderGlobalPreview(
 	resultEl.setText(idleText);
 
 	const clearHighlights = () => {
-		for (const el of cardRegistry.values()) el.classList.remove("is-preview-match");
+		for (const el of cardRegistry.values()) el.classList.remove("is-preview-match", "is-preview-shadowed");
 	};
 
 	const update = () => {
 		clearHighlights();
-		const input = { fileNameOrPath: fileNameInput.value, tagsInput: tagsInput.value, frontmatterFields };
+		const input = { fileNameOrPath: fileNameInput.value, tags: previewTags, frontmatterFields };
 		if (isPreviewInputEmpty(input)) {
 			resultEl.className = "amr-preview-result";
 			resultEl.setText(idleText);
@@ -96,9 +101,58 @@ export function renderGlobalPreview(
 			cardRegistry.get(rule)?.classList.add("is-preview-match");
 		}
 		resultEl.className = "amr-preview-result is-match";
+		resultEl.empty();
 		const chainNote = result.rule.chain.length > 1 ? ` via ${result.rule.chain.length} nested rules` : "";
-		resultEl.setText(`Matches${chainNote} → ${describeResolution(result.rule.resolution, result.rule.autoCreateFolders)}`);
+		resultEl.createDiv({
+			text: `Matches${chainNote} → ${describeResolution(result.rule.resolution, result.rule.autoCreateFolders)}`,
+		});
+
+		if (result.rule.shadowed.length > 0) {
+			for (const shadow of result.rule.shadowed) {
+				cardRegistry.get(shadow.rule)?.classList.add("is-preview-shadowed");
+			}
+			const shadowedLabels = result.rule.shadowed.map((s) => `#${s.index + 1}`).join(", ");
+			resultEl.createDiv({
+				cls: "amr-preview-shadow-note",
+				text: `Also matches rule ${shadowedLabels} further down, but ${
+					result.rule.shadowed.length > 1 ? "they" : "it"
+				} won't run - rule #${result.rule.index + 1} already claimed this note.`,
+			});
+		}
 	};
+
+	const renderTagsRows = () => {
+		tagsList.empty();
+		previewTags.forEach((tag, idx) => {
+			const rowEl = tagsList.createDiv({ cls: "rule_tag_row" });
+			const tagInput = rowEl.createEl("input", { cls: "rule_input", value: tag, attr: { placeholder: "e.g. #meeting" } });
+			tagInput.addEventListener("input", () => {
+				previewTags[idx] = tagInput.value;
+				update();
+			});
+			attachTagSuggest(plugin.app, tagInput, (chosen) => {
+				previewTags[idx] = chosen;
+				tagInput.value = chosen;
+				update();
+			});
+			if (previewTags.length > 1) {
+				const removeButton = rowEl.createEl("button", { cls: "amr-icon-button amr-icon-button-danger" });
+				setIcon(removeButton, "x");
+				setTooltip(removeButton, "Remove this tag");
+				removeButton.addEventListener("click", () => {
+					previewTags.splice(idx, 1);
+					renderTagsRows();
+					update();
+				});
+			}
+		});
+		const addButton = tagsList.createEl("button", { cls: "amr-add-tag-button", text: "+ tag" });
+		addButton.addEventListener("click", () => {
+			previewTags.push("");
+			renderTagsRows();
+		});
+	};
+	renderTagsRows();
 
 	const renderFrontmatterRows = () => {
 		frontmatterList.empty();
@@ -142,7 +196,6 @@ export function renderGlobalPreview(
 	renderFrontmatterRows();
 
 	fileNameInput.addEventListener("input", update);
-	tagsInput.addEventListener("input", update);
 
 	return { update };
 }

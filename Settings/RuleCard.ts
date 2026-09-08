@@ -2,9 +2,12 @@ import { defaultPatternBuilder, defaultTagBuilder, isMatcherIncomplete } from "M
 import { Rule } from "Models/Rule";
 import { attachFolderSuggest } from "Utils/FolderSuggest";
 import { describeRuleTree } from "Utils/RuleSummaryUtil";
-import { setIcon, setTooltip, type App, TFolder } from "obsidian";
+import { Notice, setIcon, setTooltip, type App, TFolder } from "obsidian";
 import { renderAdvancedRuleOptions } from "./AdvancedRuleOptions";
 import { renderMatchTypeSelect, renderMatcherValueFields } from "./MatcherFields";
+
+/** How long a delete button stays in its "click again to confirm" state before reverting on its own. */
+const CONFIRM_DELETE_WINDOW_MS = 4000;
 
 export interface RuleCardContext {
 	app: App;
@@ -41,9 +44,129 @@ export function setAllCardsCollapsed(listEl: HTMLElement, collapsed: boolean): v
 	cards.forEach((card) => (card as AmrCardEl).amrSetCollapsed?.(collapsed));
 }
 
-/** A rule/exclusion card element also carries a direct hook to change its own collapsed state - used by "Collapse all"/"Expand all" without needing a separate registry. */
+/** A rule/exclusion card element also carries a direct hook to change its own collapsed state - used by "Collapse all"/"Expand all" without needing a separate registry - and, once draggable, the item it represents, so a drop handler can read the new order straight back off the DOM. */
 interface AmrCardEl extends HTMLElement {
 	amrSetCollapsed?: (collapsed: boolean) => void;
+	amrItem?: unknown;
+}
+
+/**
+ * Wires up drag-to-reorder for the direct children of `listEl` the first time any card
+ * in it asks for it - registered once per list (top-level rules, exclusions, or one
+ * rule's sub-rules), not once per card, since the actual drag/drop listeners belong on
+ * the shared container rather than on any one card.
+ */
+function enableListReordering(listEl: HTMLElement): void {
+	const el = listEl as HTMLElement & { amrReorderEnabled?: boolean };
+	if (el.amrReorderEnabled) return;
+	el.amrReorderEnabled = true;
+
+	const closestCardAfter = (y: number): AmrCardEl | null => {
+		const cards = Array.from(listEl.querySelectorAll(":scope > .amr-card:not(.amr-dragging)")) as AmrCardEl[];
+		let best: { offset: number; card: AmrCardEl | null } = { offset: Number.NEGATIVE_INFINITY, card: null };
+		for (const card of cards) {
+			const box = card.getBoundingClientRect();
+			const offset = y - box.top - box.height / 2;
+			if (offset < 0 && offset > best.offset) best = { offset, card };
+		}
+		return best.card;
+	};
+
+	listEl.addEventListener("dragover", (e) => {
+		const dragging = listEl.querySelector(":scope > .amr-card.amr-dragging");
+		if (!dragging) return;
+		e.preventDefault();
+		const after = closestCardAfter(e.clientY);
+		if (after == null) listEl.appendChild(dragging);
+		else listEl.insertBefore(dragging, after);
+	});
+}
+
+/**
+ * Makes `card` reorderable within `listEl` by dragging `handle` - only the handle
+ * initiates the native HTML5 drag (via `draggable` toggled on mousedown/mouseup), so
+ * clicking or selecting text anywhere else in the card behaves normally. On drop, the
+ * new DOM order is read back into `siblings` (the same array the card was rendered
+ * from - `settings.rules`, `settings.exclusionRules`, or some ancestor's `subRules`),
+ * and `onReorder` persists it.
+ */
+export function attachDragHandle<T>(card: AmrCardEl, handle: HTMLElement, listEl: HTMLElement, item: T, siblings: T[], onReorder: () => void): void {
+	enableListReordering(listEl);
+	card.amrItem = item;
+
+	const startDrag = () => card.setAttribute("draggable", "true");
+	const stopDrag = () => card.removeAttribute("draggable");
+	handle.addEventListener("mousedown", startDrag);
+	handle.addEventListener("mouseup", stopDrag);
+
+	card.addEventListener("dragstart", (e) => {
+		card.classList.add("amr-dragging");
+		e.dataTransfer?.setData("text/plain", "");
+		if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+	});
+	card.addEventListener("dragend", () => {
+		card.classList.remove("amr-dragging");
+		stopDrag();
+		const newOrder: T[] = [];
+		listEl.querySelectorAll(":scope > .amr-card").forEach((el) => {
+			const it = (el as AmrCardEl).amrItem as T | undefined;
+			if (it !== undefined) newOrder.push(it);
+		});
+		siblings.splice(0, siblings.length, ...newOrder);
+		renumberCardList(listEl);
+		onReorder();
+	});
+}
+
+/**
+ * Wires a delete button to require a second click (within `CONFIRM_DELETE_WINDOW_MS`)
+ * before actually deleting - since a rule can carry a whole tree of sub-rules, one
+ * stray click on the wrong card would otherwise discard all of it with no warning.
+ * Reverts back to a plain delete icon on its own if the second click doesn't come.
+ */
+export function attachConfirmDelete(button: HTMLButtonElement, defaultTooltip: string, onConfirmed: () => void): void {
+	let timeoutId: ReturnType<typeof setTimeout> | null = null;
+	const reset = () => {
+		if (timeoutId) clearTimeout(timeoutId);
+		timeoutId = null;
+		button.classList.remove("amr-icon-button-confirming");
+		setIcon(button, "trash-2");
+		setTooltip(button, defaultTooltip);
+	};
+	reset();
+	button.addEventListener("click", () => {
+		if (timeoutId == null) {
+			button.classList.add("amr-icon-button-confirming");
+			setIcon(button, "check");
+			setTooltip(button, "Click again to confirm delete");
+			timeoutId = setTimeout(reset, CONFIRM_DELETE_WINDOW_MS);
+			return;
+		}
+		reset();
+		onConfirmed();
+	});
+}
+
+/** Shows a dismissible "X deleted - Undo" toast. `onUndo` is only ever invoked once (clicking Undo immediately hides the notice). */
+export function showUndoNotice(message: string, onUndo: () => void): void {
+	let notice: Notice;
+	const fragment = createFragment((el) => {
+		el.createSpan({ text: `${message} ` });
+		const undoLink = el.createEl("a", { text: "Undo", cls: "amr-undo-link" });
+		undoLink.addEventListener("click", (e) => {
+			e.preventDefault();
+			onUndo();
+			notice.hide();
+		});
+	});
+	notice = new Notice(fragment, 8000);
+}
+
+/** Re-inserts a just-restored card at its original index within `listEl` - a card is otherwise always appended at the end when (re)rendered. */
+export function insertCardAt(listEl: HTMLElement, index: number, card: HTMLElement): void {
+	const referenceNode = listEl.children[index];
+	if (referenceNode && referenceNode !== card) listEl.insertBefore(card, referenceNode);
+	renumberCardList(listEl);
 }
 
 function folderExists(app: App, path: string): boolean {
@@ -207,11 +330,42 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 
 	const header = card.createDiv({ cls: "amr-card-header" });
 
+	const dragHandle = header.createSpan({ cls: "amr-drag-handle" });
+	setIcon(dragHandle, "grip-vertical");
+	setTooltip(dragHandle, "Drag to reorder");
+	attachDragHandle(card, dragHandle, listEl, rule, siblings, ctx.onChange);
+
 	const collapseToggle = header.createEl("button", { cls: "amr-icon-button amr-collapse-toggle" });
 	setTooltip(collapseToggle, "Collapse/expand this rule");
 
 	header.createSpan({ cls: "amr-card-index" });
+
+	const nameInput = header.createEl("input", {
+		cls: "amr-card-name-input",
+		value: rule.name,
+		attr: { placeholder: "Name this rule (optional)" },
+	});
+	nameInput.addEventListener("change", () => {
+		rule.name = nameInput.value;
+		ctx.onChange();
+	});
+
 	const actions = header.createDiv({ cls: "amr-card-actions" });
+
+	const enabledToggle = actions.createEl("button", { cls: "amr-icon-button" });
+	const refreshEnabledToggle = () => {
+		const isEnabled = rule.enabled !== false;
+		setIcon(enabledToggle, isEnabled ? "eye" : "eye-off");
+		setTooltip(enabledToggle, isEnabled ? "Enabled - click to disable" : "Disabled - click to enable");
+		enabledToggle.classList.toggle("amr-icon-button-off", !isEnabled);
+		card.classList.toggle("is-disabled", !isEnabled);
+	};
+	refreshEnabledToggle();
+	enabledToggle.addEventListener("click", () => {
+		rule.enabled = rule.enabled === false;
+		refreshEnabledToggle();
+		ctx.onChange();
+	});
 
 	const advancedButton = actions.createEl("button", { cls: "amr-icon-button" });
 	setIcon(advancedButton, "settings-2");
@@ -230,15 +384,21 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 	});
 
 	const deleteButton = actions.createEl("button", { cls: "amr-icon-button amr-icon-button-danger" });
-	setIcon(deleteButton, "trash-2");
-	setTooltip(deleteButton, "Delete rule");
-	deleteButton.addEventListener("click", () => {
+	attachConfirmDelete(deleteButton, "Delete rule", () => {
 		const idx = siblings.indexOf(rule);
 		if (idx !== -1) siblings.splice(idx, 1);
 		ctx.unregisterCard(rule);
 		card.remove();
 		renumberCardList(listEl);
 		ctx.onChange();
+
+		showUndoNotice("Rule deleted.", () => {
+			if (idx === -1) return;
+			siblings.splice(idx, 0, rule);
+			const restored = renderRuleCard(listEl, rule, siblings, ctx);
+			insertCardAt(listEl, idx, restored);
+			ctx.onChange();
+		});
 	});
 
 	// Everything below the header that isn't the collapsed-summary banner - hidden as

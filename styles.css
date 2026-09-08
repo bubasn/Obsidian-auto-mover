@@ -156,6 +156,14 @@
   color: var(--text-warning, var(--color-orange));
 }
 
+/* Note about a further-down rule that also matches the "Try it" input but is shadowed
+   by the winning (earlier) rule - shown under the main match line. */
+.amr-preview-shadow-note {
+  color: var(--text-error, var(--color-red));
+  font-size: 0.85em;
+  margin-top: 0.2em;
+}
+
 .amr-preview-global {
   margin: 0.5em 0 1em 0;
 }
@@ -205,6 +213,22 @@
   box-shadow: 0 0 0 1px var(--text-success, var(--color-green));
 }
 
+/* A rule that would also match the "Try it" input, but never runs because an earlier
+   rule already claimed it first - distinct from is-invalid (orange) and is-preview-match
+   (green) so all three read as different things at a glance. */
+.amr-card.is-preview-shadowed {
+  border-left-color: var(--text-error, var(--color-red));
+  box-shadow: 0 0 0 1px var(--text-error, var(--color-red));
+}
+
+.amr-card.is-disabled {
+  opacity: 0.55;
+}
+
+.amr-card.amr-dragging {
+  opacity: 0.4;
+}
+
 .amr-card-header {
   display: flex;
   align-items: center;
@@ -212,9 +236,42 @@
   gap: 0.5em;
 }
 
+.amr-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-faint);
+  cursor: grab;
+}
+
+.amr-drag-handle:active {
+  cursor: grabbing;
+}
+
 .amr-card-index {
   font-size: 0.8em;
   font-weight: 600;
+  color: var(--text-faint);
+}
+
+.amr-card-name-input {
+  flex: 1 1 8em;
+  min-width: 4em;
+  padding: 0.2em 0.4em;
+  border: 1px solid transparent;
+  border-radius: 0.3em;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 0.9em;
+}
+
+.amr-card-name-input:hover,
+.amr-card-name-input:focus {
+  border-color: var(--background-modifier-border);
+  background-color: var(--background-primary);
+}
+
+.amr-card-name-input::placeholder {
   color: var(--text-faint);
 }
 
@@ -279,6 +336,17 @@
   color: var(--text-on-accent);
 }
 
+/* Delete button's "click again to confirm" state, between the first and second click. */
+.amr-icon-button-confirming {
+  background-color: var(--text-warning, var(--color-orange));
+  color: var(--text-on-accent);
+}
+
+/* Enable/disable toggle when the rule/exclusion is off. */
+.amr-icon-button-off {
+  color: var(--text-faint);
+}
+
 .amr-card-fields {
   display: flex;
   flex-wrap: wrap;
@@ -316,6 +384,14 @@
   font-size: 0.75em;
   color: var(--text-faint);
   font-style: italic;
+}
+
+/* Live validation error under a raw-regex field or the timer's hh:mm:ss field - reuses
+   .amr-field-hint's sizing/spacing but in a color that actually reads as an error. */
+.amr-field-error {
+  font-size: 0.75em;
+  font-style: italic;
+  color: var(--text-error, var(--color-red));
 }
 
 /* Wraps a tag-pattern input so its "Reads as" hint sits below it instead of beside it
@@ -507,6 +583,15 @@ summary::before {
 
 details[open] > summary::before {
   transform: rotate(90deg);
+}
+
+/* Undo link inside a delete Notice's toast -------------------------------------------- */
+
+.amr-undo-link {
+  color: var(--text-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  font-weight: 600;
 }
 
 /* Tutorial ------------------------------------------------------------------------ */

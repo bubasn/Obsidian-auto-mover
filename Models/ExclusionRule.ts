@@ -17,6 +17,10 @@ export class ExclusionRule implements Matcher {
 	public tagBuilders?: (TagBuilderState | undefined)[];
 	/** Whether this exclusion's card is collapsed in the settings UI. */
 	public collapsed: boolean;
+	/** Optional display name shown in the card header, purely cosmetic. */
+	public name: string;
+	/** Whether this exclusion is considered at all. Undefined (settings saved before this existed) is treated as enabled - see call sites, which check `=== false` rather than truthiness. */
+	public enabled: boolean;
 
 	constructor(matcher?: Partial<Matcher>) {
 		const base = createMatcher(matcher?.matchType);
@@ -28,5 +32,7 @@ export class ExclusionRule implements Matcher {
 		this.patternBuilder = matcher?.patternBuilder ?? base.patternBuilder;
 		this.tagBuilders = matcher?.tagBuilders ?? base.tagBuilders;
 		this.collapsed = false;
+		this.name = "";
+		this.enabled = true;
 	}
 }

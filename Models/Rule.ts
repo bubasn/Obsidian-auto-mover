@@ -28,6 +28,10 @@ export class Rule implements Matcher {
 	public folder: string;
 	/** UI-only simple-builder state behind `folder`. Undefined (e.g. a rule created before this existed) falls back to editing `folder` as free text, "$1"/"$2" and all. */
 	public folderBuilder?: FolderBuilderState;
+	/** Optional display name shown in the card header, purely cosmetic - matching still only ever looks at the condition/folder fields below. */
+	public name: string;
+	/** Whether this rule is considered at all. Undefined (settings saved before this existed) is treated as enabled - see call sites, which check `=== false` rather than truthiness. */
+	public enabled: boolean;
 	/** Per-rule override of the global fuzzy-folder-match strategy. Undefined = use global default (or the parent rule's, for a sub-rule). */
 	public matchStrategy?: MatchStrategy;
 	/** Per-rule override of the global "create missing folders" setting. Undefined = use global default (or the parent rule's, for a sub-rule). */
@@ -52,6 +56,8 @@ export class Rule implements Matcher {
 
 		this.folder = folder ?? "";
 		this.folderBuilder = undefined;
+		this.name = "";
+		this.enabled = true;
 		this.matchStrategy = matchStrategy;
 		this.autoCreateFolders = undefined;
 		this.templatePath = templatePath;

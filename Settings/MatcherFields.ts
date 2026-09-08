@@ -36,6 +36,28 @@ function attachPatternHint(field: HTMLElement, input: HTMLInputElement): void {
 	input.addEventListener("input", update);
 }
 
+/** Plain `new RegExp` syntax check - deliberately not `MatcherUtil.isValidRegex`, which also logs to the console on every failure; that's fine for an actual match attempt but would spam the console on every keystroke of a raw pattern field. */
+function isValidRegexSyntax(pattern: string): boolean {
+	try {
+		new RegExp(pattern);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Attaches a live "Invalid regex pattern" error under a raw-regex input - shown only once the field has actual (broken) regex syntax in it, since an invalid pattern otherwise just silently never matches. */
+function attachRegexError(field: HTMLElement, input: HTMLInputElement): void {
+	const error = field.createDiv({ cls: "amr-field-error" });
+	const update = () => {
+		const valid = input.value === "" || isValidRegexSyntax(input.value);
+		error.setText(valid ? "" : "Invalid regex pattern - this condition will never match.");
+		error.hidden = valid;
+	};
+	update();
+	input.addEventListener("input", update);
+}
+
 export interface MatcherFieldsOptions {
 	app: App;
 	/** "File name" for a Rule (matched against the note's title) or "File path" for an Exclusion (matched against the full path, so a whole folder can be excluded). */
@@ -143,6 +165,7 @@ function renderTextPatternField(
 			onChange();
 		});
 		attachPatternHint(field, input);
+		attachRegexError(field, input);
 		renderModeSwitchLink(field, true, () => {
 			matcher.patternBuilder = { mode: "exact", base: "" };
 			setPattern("");
@@ -210,6 +233,7 @@ function renderTagPatternRow(row: HTMLElement, matcher: Matcher, idx: number, ap
 			onChange();
 		});
 		attachPatternHint(wrap, tagInput);
+		attachRegexError(wrap, tagInput);
 		renderModeSwitchLink(wrap, true, () => {
 			matcher.tagBuilders = matcher.tagBuilders ?? [];
 			matcher.tagBuilders[idx] = defaultTagBuilder();
@@ -313,4 +337,5 @@ export function renderMatcherValueFields(container: HTMLElement, matcher: Matche
 		options.onChange();
 	});
 	attachPatternHint(valueField, valueInput);
+	attachRegexError(valueField, valueInput);
 }

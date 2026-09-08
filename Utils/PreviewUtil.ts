@@ -2,7 +2,7 @@ import type { MatchStrategy } from "Models/MatchStrategy";
 import type { ExclusionRule } from "Models/ExclusionRule";
 import type { Rule } from "Models/Rule";
 import folderResolverUtil, { type FolderResolution } from "Utils/FolderResolverUtil";
-import type { NoteContext } from "Utils/MatcherUtil";
+import matcherUtil, { type NoteContext } from "Utils/MatcherUtil";
 import ruleEngineUtil from "Utils/RuleEngineUtil";
 
 export interface PreviewFrontmatterField {
@@ -13,18 +13,15 @@ export interface PreviewFrontmatterField {
 export interface PreviewInput {
 	/** Tested as a file name against Rules, and as a full path against Exclusions - see the field's own label in the UI. */
 	fileNameOrPath: string;
-	/** Raw comma/space separated tags, e.g. "#urgent, #work". */
-	tagsInput: string;
+	/** One entry per tag row in the UI, each with or without a leading "#" - mirrors `frontmatterFields`' one-row-per-field shape. */
+	tags: string[];
 	frontmatterFields: PreviewFrontmatterField[];
 }
 
-/** Splits a free-typed "#foo, #bar baz" preview input into individual tag strings, each prefixed with "#". */
-export function parsePreviewTags(input: string): string[] {
-	return input
-		.split(/[,\s]+/)
-		.map((tag) => tag.trim())
-		.filter((tag) => tag !== "")
-		.map((tag) => (tag.startsWith("#") ? tag : `#${tag}`));
+/** Normalizes one typed tag entry, adding a leading "#" if the user didn't type one. */
+export function normalizePreviewTag(tag: string): string {
+	const trimmed = tag.trim();
+	return trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
 }
 
 export function buildPreviewContext(input: PreviewInput): NoteContext {
@@ -35,22 +32,38 @@ export function buildPreviewContext(input: PreviewInput): NoteContext {
 	return {
 		fileName: input.fileNameOrPath,
 		filePath: input.fileNameOrPath,
-		tags: parsePreviewTags(input.tagsInput),
+		tags: input.tags
+			.map((tag) => tag.trim())
+			.filter((tag) => tag !== "")
+			.map(normalizePreviewTag),
 		frontmatter,
 	};
 }
 
 export function isPreviewInputEmpty(input: PreviewInput): boolean {
-	return input.fileNameOrPath.trim() === "" && input.tagsInput.trim() === "" && input.frontmatterFields.every((f) => f.field.trim() === "");
+	return (
+		input.fileNameOrPath.trim() === "" &&
+		input.tags.every((tag) => tag.trim() === "") &&
+		input.frontmatterFields.every((f) => f.field.trim() === "")
+	);
+}
+
+export interface ShadowedRuleMatch {
+	rule: Rule;
+	index: number;
 }
 
 export interface RulePreviewResult {
 	/** Top-level rule first, then whichever sub-rule (recursively) also matched. */
 	chain: Rule[];
+	/** `chain[0]`'s position in the top-level `rules` list - the number shown on its card and used to phrase the shadowed-rule note. */
+	index: number;
 	path: string;
 	resolution: FolderResolution;
 	/** Effective auto-create-folders setting for this match (the matching rule's own override, or the global default) - only meaningful when `resolution.matchType === "created"`. */
 	autoCreateFolders: boolean;
+	/** Other top-level rules, further down the list, that would *also* match this same input but never get a chance to run since the winning rule (first match wins) already claimed it. Lets "Try it" flag rules that quietly never fire. */
+	shadowed: ShadowedRuleMatch[];
 }
 
 export interface ExclusionPreviewResult {
@@ -81,12 +94,21 @@ export function previewMatch(
 		matchStrategy: destination.matchStrategy ?? defaultStrategy,
 	});
 
+	const shadowed: ShadowedRuleMatch[] = [];
+	for (let index = match.index + 1; index < rules.length; index++) {
+		const candidate = rules[index];
+		if (candidate.enabled === false || candidate.folder === "") continue;
+		if (matcherUtil.matches(candidate, ctx)) shadowed.push({ rule: candidate, index });
+	}
+
 	return {
 		rule: {
 			chain: destination.chain,
+			index: match.index,
 			path: destination.path,
 			resolution,
 			autoCreateFolders: destination.autoCreateFolders ?? defaultAutoCreateFolders,
+			shadowed,
 		},
 	};
 }

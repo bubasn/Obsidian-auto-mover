@@ -33,14 +33,16 @@ class RuleEngineUtil {
 	public findMatchingRule(rules: Rule[], ctx: NoteContext): RuleMatch | null {
 		for (let index = 0; index < rules.length; index++) {
 			const rule = rules[index];
-			if (rule.folder === "") continue;
+			if (rule.enabled === false || rule.folder === "") continue;
 			if (matcherUtil.matches(rule, ctx)) return { rule, index };
 		}
 		return null;
 	}
 
 	public isExcluded(exclusionRules: ExclusionRule[], ctx: NoteContext): boolean {
-		return exclusionRules.some((exclusion) => matcherUtil.matches(exclusion, ctx, { fileNameSource: "path" }));
+		return exclusionRules.some(
+			(exclusion) => exclusion.enabled !== false && matcherUtil.matches(exclusion, ctx, { fileNameSource: "path" }),
+		);
 	}
 
 	private joinFolders(parent: string, child: string): string {
@@ -79,6 +81,7 @@ class RuleEngineUtil {
 		const effectiveAutoCreateFolders = rule.autoCreateFolders ?? inheritedAutoCreateFolders;
 
 		for (const sub of rule.subRules) {
+			if (sub.enabled === false) continue;
 			if (matcherUtil.matches(sub, ctx)) {
 				return this.resolveDestination(sub, ctx, resolvedPath, nextChain, effectiveMatchStrategy, effectiveAutoCreateFolders);
 			}

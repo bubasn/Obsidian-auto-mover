@@ -4,10 +4,20 @@ import type AutoMoverPlugin from "main";
 import { Setting, setIcon } from "obsidian";
 import { renderRuleCard, renumberCardList, setAllCardsCollapsed, type RuleCardContext } from "./RuleCard";
 
-export function renderRulesSection(containerEl: HTMLElement, plugin: AutoMoverPlugin, ctx: RuleCardContext): void {
+export interface RulesSectionHandle {
+	updateCount: () => void;
+}
+
+export function renderRulesSection(containerEl: HTMLElement, plugin: AutoMoverPlugin, ctx: RuleCardContext): RulesSectionHandle {
 	const section = containerEl.createDiv({ cls: "amr-section" });
 	const sectionHeader = section.createDiv({ cls: "amr-section-header" });
-	new Setting(sectionHeader).setName("Rules").setHeading();
+	const heading = new Setting(sectionHeader).setName("Rules").setHeading();
+	const updateCount = () => {
+		const total = plugin.settings.rules.length;
+		const disabled = plugin.settings.rules.filter((r) => r.enabled === false).length;
+		heading.setName(`Rules (${total}${disabled > 0 ? `, ${disabled} disabled` : ""})`);
+	};
+	updateCount();
 	const collapseAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Collapse all" });
 	const expandAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Expand all" });
 	collapseAllButton.addEventListener("click", () => setAllCardsCollapsed(list, true));
@@ -58,4 +68,6 @@ export function renderRulesSection(containerEl: HTMLElement, plugin: AutoMoverPl
 	for (const rule of plugin.settings.rules) {
 		renderRuleCard(list, rule, plugin.settings.rules, ctx);
 	}
+
+	return { updateCount };
 }

@@ -55,7 +55,15 @@ export class SettingsTab extends PluginSettingTab {
 			});
 
 		let timerInputEl: HTMLInputElement | null = null;
-		new Setting(containerEl)
+		let timerHintEl: HTMLElement | null = null;
+		const validateTimerFormat = (value: string) => {
+			if (!timerHintEl) return;
+			const valid = /^\d{1,3}:\d{1,2}:\d{1,2}$/.test(value.trim());
+			timerHintEl.setText(valid ? "" : "Invalid format - use hh:mm:ss, e.g. 00:05:00.");
+			timerHintEl.classList.toggle("amr-field-error", !valid);
+			timerHintEl.hidden = valid;
+		};
+		const timerSetting = new Setting(containerEl)
 			.setName("Move on a timer")
 			.setDesc(
 				"Repeat \"Move files\" automatically on an interval, formatted hh:mm:ss (e.g. 00:05:00 = every 5 minutes). A timer of 0 does nothing.",
@@ -78,8 +86,11 @@ export class SettingsTab extends PluginSettingTab {
 						this.plugin.settings.timer = timerUtil.parseTimeToMs(value);
 						await this.plugin.saveData(this.plugin.settings);
 						this.app.workspace.trigger("AutoMover:automatic-moving-update", this.plugin.settings);
+						validateTimerFormat(value);
 					});
 			});
+		timerHintEl = timerSetting.settingEl.createDiv({ cls: "amr-field-hint amr-timer-hint" });
+		validateTimerFormat(timerUtil.formatTime(this.plugin.settings.timer));
 
 		new Setting(containerEl).setName("Folder matching").setHeading();
 
@@ -226,6 +237,9 @@ export class SettingsTab extends PluginSettingTab {
 		const cardRegistry = new Map<Rule | ExclusionRule, HTMLElement>();
 		const globalPreview = renderGlobalPreview(containerEl, this.plugin, cardRegistry);
 
+		let rulesSectionHandle: ReturnType<typeof renderRulesSection> | null = null;
+		let exclusionsSectionHandle: ReturnType<typeof renderExclusionsSection> | null = null;
+
 		let saveTimeout: ReturnType<typeof setTimeout> | null = null;
 		const onChange = () => {
 			if (saveTimeout) clearTimeout(saveTimeout);
@@ -233,9 +247,11 @@ export class SettingsTab extends PluginSettingTab {
 				this.plugin.saveData(this.plugin.settings);
 			}, 500);
 			globalPreview.update();
+			rulesSectionHandle?.updateCount();
+			exclusionsSectionHandle?.updateCount();
 		};
 
-		renderRulesSection(containerEl, this.plugin, {
+		rulesSectionHandle = renderRulesSection(containerEl, this.plugin, {
 			app: this.app,
 			onChange,
 			registerCard: (rule, el) => cardRegistry.set(rule, el),
@@ -244,7 +260,7 @@ export class SettingsTab extends PluginSettingTab {
 			autoCreateFoldersDefault: this.plugin.settings.autoCreateFolders,
 		});
 
-		renderExclusionsSection(containerEl, this.plugin, {
+		exclusionsSectionHandle = renderExclusionsSection(containerEl, this.plugin, {
 			app: this.app,
 			onChange,
 			registerCard: (exclusion, el) => cardRegistry.set(exclusion, el),
