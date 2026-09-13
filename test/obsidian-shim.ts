@@ -169,6 +169,10 @@ export class Vault {
 		file.path = newPath;
 		file.name = newPath.split("/").filter(Boolean).pop() ?? "";
 	}
+
+	on(..._args: unknown[]): unknown {
+		return {};
+	}
 }
 
 export interface App {

@@ -66,7 +66,7 @@ class TemplaterUtil {
 
 		const templateFile = this.app.vault.getAbstractFileByPath(templatePath);
 		if (!(templateFile instanceof TFile)) {
-			loggerUtil.warnNotice(`AutoMover: template not found at "${templatePath}" - folder note was not created`);
+			loggerUtil.warnNotice(`Template not found at "${templatePath}" - folder note skipped.`);
 			return false;
 		}
 
@@ -83,7 +83,7 @@ class TemplaterUtil {
 				loggerUtil.debug(`Created folder note "${notePath}" from template "${templatePath}" via Templater`);
 				return true;
 			} catch (e) {
-				loggerUtil.errorNotice(`AutoMover: Templater failed to create folder note "${notePath}"`, e);
+				loggerUtil.errorNotice(`Templater failed to create folder note "${notePath}"`, e);
 				return false;
 			}
 		}
@@ -91,12 +91,10 @@ class TemplaterUtil {
 		try {
 			const content = await this.app.vault.read(templateFile);
 			await this.app.vault.create(notePath, content);
-			loggerUtil.warnNotice(
-				"AutoMover: Templater isn't installed - created the folder note without processing template commands.",
-			);
+			loggerUtil.warnNotice("Templater isn't installed - folder note created without processing template commands.");
 			return true;
 		} catch (e) {
-			loggerUtil.errorNotice(`AutoMover: failed to create folder note "${notePath}"`, e);
+			loggerUtil.errorNotice(`Failed to create folder note "${notePath}"`, e);
 			return false;
 		}
 	}

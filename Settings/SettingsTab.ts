@@ -44,6 +44,28 @@ export class SettingsTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Move on save")
+			.setDesc("Move a note whenever it's saved, if it matches a rule below.")
+			.addToggle((cb) =>
+				cb.setValue(this.plugin.settings.moveOnSave).onChange(async (value) => {
+					this.plugin.settings.moveOnSave = value;
+					await this.plugin.saveData(this.plugin.settings);
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Show a popup when a note isn't moved")
+			.setDesc(
+				"Off by default: only a successful move raises a popup (\"Moved N files to ...\"). Skipped/failed moves (ambiguous match, duplicate name, missing folder, etc.) are still written to the console - turn this on to also see them as popups.",
+			)
+			.addToggle((cb) =>
+				cb.setValue(this.plugin.settings.notifyOnSkip).onChange(async (value) => {
+					this.plugin.settings.notifyOnSkip = value;
+					await this.plugin.saveData(this.plugin.settings);
+				}),
+			);
+
+		new Setting(containerEl)
 			.setName("Move all files now")
 			.setDesc("Go through every note in the vault once and move the ones that match a rule below.")
 			.addButton((button) => {

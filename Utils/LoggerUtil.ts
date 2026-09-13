@@ -4,6 +4,8 @@ import { Notice } from "obsidian";
 class LoggerUtil {
 	private static instance: LoggerUtil;
 	private static readonly PREFIX = "[AutoMover]";
+	/** Shown on every Notice toast so it's identifiable among other plugins' toasts - callers should NOT bake their own "AutoMover:" into a message. */
+	private static readonly NOTICE_PREFIX = "AutoMover: ";
 	private static readonly NOTICE_DURATION_MS = 5000;
 	private plugin: AutoMoverPlugin | null = null;
 
@@ -43,17 +45,17 @@ class LoggerUtil {
 
 	public infoNotice(message: string, ...extra: unknown[]): void {
 		console.info(LoggerUtil.PREFIX, message, ...extra);
-		new Notice(message, LoggerUtil.NOTICE_DURATION_MS);
+		new Notice(LoggerUtil.NOTICE_PREFIX + message, LoggerUtil.NOTICE_DURATION_MS);
 	}
 
 	public warnNotice(message: string, ...extra: unknown[]): void {
 		console.warn(LoggerUtil.PREFIX, message, ...extra);
-		new Notice(message, LoggerUtil.NOTICE_DURATION_MS);
+		new Notice(LoggerUtil.NOTICE_PREFIX + message, LoggerUtil.NOTICE_DURATION_MS);
 	}
 
 	public errorNotice(message: string, ...extra: unknown[]): void {
 		console.error(LoggerUtil.PREFIX, message, ...extra);
-		new Notice(message, LoggerUtil.NOTICE_DURATION_MS);
+		new Notice(LoggerUtil.NOTICE_PREFIX + message, LoggerUtil.NOTICE_DURATION_MS);
 	}
 }
 

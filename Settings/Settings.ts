@@ -6,6 +6,7 @@ import { CURRENT_SCHEMA_VERSION } from "./Migrations";
 export interface AutoMoverSettings {
 	schemaVersion: number;
 	moveOnOpen: boolean;
+	moveOnSave: boolean;
 	/** Ordered top-level rules - first match wins. Each can carry its own sub-rules, of any match type, to any depth. */
 	rules: Rule[];
 	/** Flat, single-condition "never move this note" checks - tried before any rule. */
@@ -21,6 +22,8 @@ export interface AutoMoverSettings {
 	autoCreateFolders: boolean;
 	/** Restricts the folder-note template picker (a rule's ⚙ options) to files inside this folder. Empty = search the whole vault. */
 	templatesFolder: string;
+	/** Whether a note that *isn't* moved (ambiguous match, duplicate name, missing folder, etc.) also raises a Notice popup. Off by default - these are still logged to the console; only a successful move gets a Notice. */
+	notifyOnSkip: boolean;
 	collapseSections: {
 		tutorial: boolean;
 	};
@@ -29,6 +32,7 @@ export interface AutoMoverSettings {
 export const DEFAULT_SETTINGS: Partial<AutoMoverSettings> = {
 	schemaVersion: CURRENT_SCHEMA_VERSION,
 	moveOnOpen: true,
+	moveOnSave: false,
 	rules: [],
 	exclusionRules: [],
 	automaticMoving: false,
@@ -38,6 +42,7 @@ export const DEFAULT_SETTINGS: Partial<AutoMoverSettings> = {
 	defaultMatchStrategy: "startsWith",
 	autoCreateFolders: true,
 	templatesFolder: "",
+	notifyOnSkip: false,
 	collapseSections: {
 		tutorial: false,
 	},

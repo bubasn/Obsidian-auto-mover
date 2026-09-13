@@ -16,6 +16,8 @@ export interface MoveFileOptions {
 	autoCreateFolders?: boolean;
 	/** Template applied (as a folder note) only when this move causes a brand-new folder to be created. */
 	templatePath?: string;
+	/** Whether an ambiguous-fuzzy-match skip should also raise a Notice, not just a console warning. Defaults to false. */
+	notifyOnSkip?: boolean;
 }
 
 class MovingUtil {
@@ -52,9 +54,12 @@ class MovingUtil {
 		});
 
 		if (resolution.matchType === "ambiguous") {
-			loggerUtil.warnNotice(
-				`AutoMover: "${file.path}" not moved - multiple folders under "${newPath}" match ambiguously: ${(resolution.candidates ?? []).join(", ")}`,
-			);
+			const message = `"${file.path}" not moved - ambiguous folder match for "${newPath}" (${(resolution.candidates ?? []).join(", ")})`;
+			if (options.notifyOnSkip) {
+				loggerUtil.warnNotice(message);
+			} else {
+				loggerUtil.warn(message);
+			}
 			return "ambiguous";
 		}
 
@@ -98,25 +103,6 @@ class MovingUtil {
 			loggerUtil.error(`Failed to move "${file.path}" -> "${targetPath}": ${e}`);
 			return "error";
 		}
-	}
-
-	public moveFolder(folder: TFolder, newPath: string): void {
-		if (this.isFolder(newPath)) {
-			this.app.vault.rename(folder, `${newPath}/${folder.name}`);
-		} else {
-			loggerUtil.errorNotice(`Invalid destination path\n${newPath} is not a folder!`);
-		}
-	}
-
-	public createFolder(path: string): TFolder | null {
-		if (!this.isFolder(path)) {
-			this.app.vault.createFolder(path).then((folder) => {
-				return folder;
-			});
-		} else {
-			loggerUtil.errorNotice("Folder already exists");
-		}
-		return null;
 	}
 
 	private splitPath(path: string): string[] {

@@ -53,7 +53,15 @@ class RuleEngineUtil {
 	private ownSegment(rule: Rule, ctx: NoteContext): string {
 		if (!matcherUtil.isTemplateGrouped(rule.folder)) return rule.folder;
 		const matches = matcherUtil.getGroupMatches(rule, ctx);
-		return matches ? matcherUtil.substituteGroups(rule.folder, matches) : rule.folder;
+		if (!matches) return rule.folder;
+		if (matches.length > 1) return matcherUtil.substituteGroups(rule.folder, matches);
+		// The rule's own condition has no capturing group to source $1 from (e.g. "Exact
+		// tag"/"Exact match" instead of "Starts with"/"This tag's subtags") - there's
+		// nothing to extract, so fall back to the whole matched text instead of leaving a
+		// literal "$1" in the destination path. Tags keep their content but drop the
+		// leading "#", since a folder named "#important" reads oddly next to "important".
+		const whole = rule.matchType === "tag" ? matches[0].replace(/^#/, "") : matches[0];
+		return rule.folder.split("$1").join(whole);
 	}
 
 	/**

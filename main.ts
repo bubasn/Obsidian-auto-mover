@@ -16,14 +16,26 @@ declare module "obsidian" {
 	}
 }
 
+/**
+ * "moved"/"no_op" are deliberately absent here - "moved" gets its own "Moved N files to
+ * ..." Notice (with a destination), and "no_op" never needs a Notice at all. "ambiguous"
+ * is also absent - MovingUtil already raises its own detailed Notice (which folders
+ * conflicted) for that outcome, so adding a second, vaguer one here would just double up
+ * the banner for the same event. Every label here is only ever shown when
+ * `settings.notifyOnSkip` is on.
+ */
 const OUTCOME_LABELS: Partial<Record<MoveOutcome, string>> = {
-	moved: "moved",
 	duplicate: "not moved - duplicate name",
 	invalid_path: "failed to move",
 	error: "failed to move",
-	ambiguous: "skipped - ambiguous folder match (check console)",
-	folder_missing: "skipped - destination folder doesn't exist and auto-create is off",
+	folder_missing: "skipped - destination folder missing",
 };
+
+interface MoveAttemptResult {
+	outcome: MoveOutcome;
+	/** The rule's requested destination folder - only meaningful when `outcome === "moved"`. */
+	destinationFolder?: string;
+}
 
 export default class AutoMoverPlugin extends obsidian.Plugin {
 	settings: Settings.AutoMoverSettings;
@@ -39,15 +51,17 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		this.automaticMoving();
 
 		this.registerEvent(
-			this.app.workspace.on("file-open", async (file: obsidian.TFile) => {
+			this.app.workspace.on("file-open", (file: obsidian.TFile) => {
 				if (!this.settings.moveOnOpen) return;
-				if (file == null || file.path == null) return;
-				if (this.isFileExcluded(file)) return;
-				const result = await this.matchAndMoveFile(file);
-				if (result != null && result !== "no_op") {
-					const label = OUTCOME_LABELS[result];
-					if (label) loggerUtil.infoNotice(`1 file ${label}.`);
-				}
+				this.handleAutoMoveTrigger(file);
+			}),
+		);
+
+		this.registerEvent(
+			this.app.vault.on("modify", (file) => {
+				if (!this.settings.moveOnSave) return;
+				if (!(file instanceof obsidian.TFile)) return;
+				this.handleAutoMoveTrigger(file);
 			}),
 		);
 
@@ -88,22 +102,62 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 
 		const results = await Promise.all(candidates.map((file) => this.matchAndMoveFile(file)));
 
-		const counts: Partial<Record<MoveOutcome, number>> = {};
+		const movedByDestination = new Map<string, number>();
+		const skipCounts: Partial<Record<MoveOutcome, number>> = {};
+		let movedCount = 0;
 		for (const result of results) {
-			if (result == null || result === "no_op") continue;
-			counts[result] = (counts[result] ?? 0) + 1;
+			if (result == null || result.outcome === "no_op") continue;
+			if (result.outcome === "moved") {
+				movedCount++;
+				const dest = result.destinationFolder ?? "";
+				movedByDestination.set(dest, (movedByDestination.get(dest) ?? 0) + 1);
+			} else {
+				skipCounts[result.outcome] = (skipCounts[result.outcome] ?? 0) + 1;
+			}
 		}
 
-		if (options.silentIfUnchanged && (counts.moved ?? 0) === 0) return;
+		if (options.silentIfUnchanged && movedCount === 0) return;
 
 		const lines: string[] = [];
-		for (const [outcome, count] of Object.entries(counts) as [MoveOutcome, number][]) {
-			const label = OUTCOME_LABELS[outcome];
-			if (!label || count === 0) continue;
-			lines.push(`${count} ${count === 1 ? "file" : "files"} ${label}.`);
+		if (movedCount === 0) {
+			lines.push("No files needed to be moved.");
+		} else if (movedByDestination.size === 1) {
+			const [dest] = movedByDestination.keys();
+			lines.push(`Moved ${movedCount} ${movedCount === 1 ? "file" : "files"} to "${dest}".`);
+		} else {
+			lines.push(`Moved ${movedCount} ${movedCount === 1 ? "file" : "files"}:`);
+			const DEST_LINE_CAP = 8;
+			const entries = Array.from(movedByDestination.entries());
+			for (const [dest, count] of entries.slice(0, DEST_LINE_CAP)) {
+				lines.push(`${count} to "${dest}"`);
+			}
+			if (entries.length > DEST_LINE_CAP) lines.push(`...and ${entries.length - DEST_LINE_CAP} more destinations`);
 		}
 
-		loggerUtil.infoNotice(lines.length === 0 ? "No files needed to be moved." : lines.join("\n"));
+		if (this.settings.notifyOnSkip) {
+			for (const [outcome, count] of Object.entries(skipCounts) as [MoveOutcome, number][]) {
+				const label = OUTCOME_LABELS[outcome];
+				if (!label || count === 0) continue;
+				lines.push(`${count} ${count === 1 ? "file" : "files"} ${label}.`);
+			}
+		}
+
+		loggerUtil.infoNotice(lines.join("\n"));
+	}
+
+	/** Shared by the "move on open" and "move on save" triggers - one match/move attempt for a single file, with a Notice for a successful move (always) or a skip/failure (only when `settings.notifyOnSkip` is on). */
+	private async handleAutoMoveTrigger(file: obsidian.TFile | null): Promise<void> {
+		if (file == null || file.path == null) return;
+		if (this.isFileExcluded(file)) return;
+		const result = await this.matchAndMoveFile(file);
+		if (result == null) return;
+		if (result.outcome === "moved") {
+			loggerUtil.infoNotice(`Moved "${file.name}" to "${result.destinationFolder}".`);
+			return;
+		}
+		if (!this.settings.notifyOnSkip) return;
+		const label = OUTCOME_LABELS[result.outcome];
+		if (label) loggerUtil.infoNotice(`"${file.name}" ${label}.`);
 	}
 
 	private buildContext(file: obsidian.TFile): NoteContext {
@@ -122,7 +176,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		return ruleEngineUtil.isExcluded(this.settings.exclusionRules, this.buildContext(file));
 	}
 
-	async matchAndMoveFile(file: obsidian.TFile): Promise<MoveOutcome | null> {
+	async matchAndMoveFile(file: obsidian.TFile): Promise<MoveAttemptResult | null> {
 		const ctx = this.buildContext(file);
 		const match = ruleEngineUtil.findMatchingRule(this.settings.rules, ctx);
 		if (match == null) return null;
@@ -130,12 +184,14 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		const resolution = ruleEngineUtil.resolveDestination(match.rule, ctx);
 		if (resolution.path === "") return null;
 
-		return movingUtil.moveFile(file, resolution.path, {
+		const outcome = await movingUtil.moveFile(file, resolution.path, {
 			fuzzyMatching: this.settings.fuzzyFolderMatching,
 			matchStrategy: resolution.matchStrategy ?? this.settings.defaultMatchStrategy,
 			autoCreateFolders: resolution.autoCreateFolders ?? this.settings.autoCreateFolders,
 			templatePath: resolution.templatePath,
+			notifyOnSkip: this.settings.notifyOnSkip,
 		});
+		return { outcome, destinationFolder: resolution.path };
 	}
 
 	async asyncloadSettings() {
