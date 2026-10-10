@@ -97,7 +97,9 @@ class MovingUtil {
 		}
 
 		try {
-			await this.app.vault.rename(file, targetPath);
+			// fileManager.renameFile (not vault.rename) so links/embeds pointing at this
+			// file elsewhere in the vault get rewritten to the new path instead of breaking.
+			await this.app.fileManager.renameFile(file, targetPath);
 			return "moved";
 		} catch (e) {
 			loggerUtil.error(`Failed to move "${file.path}" -> "${targetPath}": ${e}`);
@@ -115,7 +117,15 @@ class MovingUtil {
 		for (const folder of splitPath) {
 			currentPath += folder;
 			if (!this.isFolder(currentPath)) {
-				await this.app.vault.createFolder(currentPath);
+				try {
+					await this.app.vault.createFolder(currentPath);
+				} catch (e) {
+					// Swallow and fall through to the isFolder(path) check below - e.g. the
+					// folder now exists already (created by another call in between), in
+					// which case this is a false alarm; any other failure is reflected by
+					// isFolder(path) still being false, and reported by the caller.
+					loggerUtil.debug(`createFolder("${currentPath}") failed, continuing: ${e}`);
+				}
 			}
 			currentPath += "/";
 		}

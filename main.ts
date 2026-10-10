@@ -86,8 +86,10 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 	}
 
 	automaticMoving() {
-		if (!this.settings.automaticMoving) return;
-		if (this.settings.timer == null || this.settings.timer <= 0) return;
+		if (!this.settings.automaticMoving || this.settings.timer == null || this.settings.timer <= 0) {
+			timerUtil.stopTimer();
+			return;
+		}
 		this.goThroughAllFiles({ silentIfUnchanged: true });
 		timerUtil.startTimer(this.automaticMoving.bind(this), this.settings.timer);
 	}
@@ -100,7 +102,14 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 			candidates.push(file);
 		}
 
-		const results = await Promise.all(candidates.map((file) => this.matchAndMoveFile(file)));
+		// Moved one at a time, not via Promise.all: moveFile's duplicate-destination and
+		// folder-creation checks are check-then-act, so running them concurrently let two
+		// files racing for the same destination path both pass the checks before either
+		// write landed - silently overwriting one of them.
+		const results: (MoveAttemptResult | null)[] = [];
+		for (const file of candidates) {
+			results.push(await this.matchAndMoveFile(file));
+		}
 
 		const movedByDestination = new Map<string, number>();
 		const skipCounts: Partial<Record<MoveOutcome, number>> = {};
@@ -198,5 +207,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		this.settings = migrateSettings(Object.assign({}, Settings.DEFAULT_SETTINGS, await this.loadData()));
 	}
 
-	async onunload() {}
+	async onunload() {
+		timerUtil.stopTimer();
+	}
 }

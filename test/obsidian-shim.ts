@@ -177,6 +177,7 @@ export class Vault {
 
 export interface App {
 	vault: Vault;
+	fileManager: { renameFile(file: TAbstractFile, newPath: string): Promise<void> };
 	metadataCache: { getFileCache(file: TFile): FileCache | null };
 	workspace: {
 		on: (...args: unknown[]) => unknown;
@@ -190,8 +191,12 @@ export function createTestApp(
 	fileCaches: Map<string, FileCache> = new Map(),
 	plugins: Record<string, unknown> = {},
 ): App {
+	const vault = new Vault(basePath);
 	return {
-		vault: new Vault(basePath),
+		vault,
+		// The shim has no link index to rewrite, so this is just vault.rename under a
+		// different name - enough to exercise callers that now use fileManager.renameFile.
+		fileManager: { renameFile: (file, newPath) => vault.rename(file, newPath) },
 		metadataCache: {
 			getFileCache: (file: TFile) => fileCaches.get(file.path) ?? null,
 		},
