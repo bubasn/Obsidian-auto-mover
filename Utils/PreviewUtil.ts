@@ -1,7 +1,7 @@
 import type { MatchStrategy } from "Models/MatchStrategy";
 import type { ExclusionRule } from "Models/ExclusionRule";
 import type { Rule } from "Models/Rule";
-import folderResolverUtil, { type FolderResolution } from "Utils/FolderResolverUtil";
+import folderResolverUtil, { normalizeFolderPath, type FolderResolution } from "Utils/FolderResolverUtil";
 import matcherUtil, { type NoteContext } from "Utils/MatcherUtil";
 import ruleEngineUtil from "Utils/RuleEngineUtil";
 
@@ -89,10 +89,14 @@ export function previewMatch(
 	if (match == null) return null;
 
 	const destination = ruleEngineUtil.resolveDestination(match.rule, ctx);
-	const resolution = folderResolverUtil.resolve(destination.path, {
-		fuzzyEnabled,
-		matchStrategy: destination.matchStrategy ?? defaultStrategy,
-	});
+	const normalizedPath = normalizeFolderPath(destination.path);
+	const resolution: FolderResolution =
+		normalizedPath == null
+			? { path: destination.path, matchType: "invalid" }
+			: folderResolverUtil.resolve(normalizedPath, {
+					fuzzyEnabled,
+					matchStrategy: destination.matchStrategy ?? defaultStrategy,
+				});
 
 	const shadowed: ShadowedRuleMatch[] = [];
 	for (let index = match.index + 1; index < rules.length; index++) {
@@ -123,6 +127,8 @@ export function describeResolution(resolution: FolderResolution, autoCreateFolde
 			return autoCreateFolders
 				? `"${resolution.path}" doesn't exist yet - would be created.`
 				: `"${resolution.path}" doesn't exist - move would be skipped (auto-create is off).`;
+		case "invalid":
+			return `"${resolution.path}" is not a usable folder (contains "..", or a $1/$2 the rule's pattern doesn't capture) - move would be skipped.`;
 		case "ambiguous":
 			return `Ambiguous: matches ${(resolution.candidates ?? []).map((c) => `"${c}"`).join(", ")} - move would be skipped.`;
 	}

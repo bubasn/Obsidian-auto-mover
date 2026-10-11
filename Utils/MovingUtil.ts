@@ -1,5 +1,5 @@
 import type { MatchStrategy } from "Models/MatchStrategy";
-import folderResolverUtil from "Utils/FolderResolverUtil";
+import folderResolverUtil, { normalizeFolderPath } from "Utils/FolderResolverUtil";
 import loggerUtil from "Utils/LoggerUtil";
 import templaterUtil from "Utils/TemplaterUtil";
 import { TFile, TFolder } from "obsidian";
@@ -63,7 +63,12 @@ class MovingUtil {
 		return run;
 	}
 
-	private async moveFileNow(file: TFile, newPath: string, options: MoveFileOptions): Promise<MoveOutcome> {
+	private async moveFileNow(file: TFile, requestedPath: string, options: MoveFileOptions): Promise<MoveOutcome> {
+		const newPath = normalizeFolderPath(requestedPath);
+		if (newPath == null) {
+			loggerUtil.error(`"${file.path}" not moved - "${requestedPath}" is not a usable destination folder (empty, contains "..", or has an unfilled $1/$2).`);
+			return "invalid_path";
+		}
 		const resolution = folderResolverUtil.resolve(newPath, {
 			fuzzyEnabled: options.fuzzyMatching === true,
 			matchStrategy: options.matchStrategy ?? "startsWith",

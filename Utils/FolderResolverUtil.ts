@@ -1,7 +1,8 @@
 import type { MatchStrategy } from "Models/MatchStrategy";
 import { TFolder, type App } from "obsidian";
 
-export type FolderMatchType = "exact" | "fuzzy" | "created" | "ambiguous";
+/** "invalid" is never returned by `resolve` - the preview uses it for a destination `normalizeFolderPath` rejects. */
+export type FolderMatchType = "exact" | "fuzzy" | "created" | "ambiguous" | "invalid";
 
 export interface FolderResolution {
 	path: string;
@@ -13,6 +14,24 @@ export interface FolderResolution {
 export interface FolderResolveOptions {
 	fuzzyEnabled: boolean;
 	matchStrategy: MatchStrategy;
+}
+
+/**
+ * Cleans up a computed destination folder before it touches the vault: drops leading,
+ * trailing and doubled slashes, "." segments and spaces around each segment. Returns
+ * null when the path can't be used safely - it contains a ".." segment (a captured
+ * file name or frontmatter value could otherwise climb out of the rule's folder, or
+ * out of the vault), still has an unfilled "$1"/"$2" placeholder (the rule's regex has
+ * no such group), or is empty once cleaned.
+ */
+export function normalizeFolderPath(path: string): string | null {
+	if (/\$\d/.test(path)) return null;
+	const segments = path
+		.split("/")
+		.map((segment) => segment.trim())
+		.filter((segment) => segment !== "" && segment !== ".");
+	if (segments.length === 0 || segments.includes("..")) return null;
+	return segments.join("/");
 }
 
 /** A boundary is the start/end of the name, or any non-alphanumeric character (space, -, --, _, ., etc). */
