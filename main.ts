@@ -108,6 +108,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		const candidates: obsidian.TFile[] = [];
 		for (const file of this.app.vault.getFiles()) {
 			if (file == null || file.path == null) continue;
+			if (!this.isMetadataReady(file)) continue;
 			if (this.isFileExcluded(file)) continue;
 			candidates.push(file);
 		}
@@ -167,6 +168,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 	/** Shared by the "move on open" and "move on save" triggers - one match/move attempt for a single file, with a Notice for a successful move (always) or a skip/failure (only when `settings.notifyOnSkip` is on). */
 	private async handleAutoMoveTrigger(file: obsidian.TFile | null): Promise<void> {
 		if (file == null || file.path == null) return;
+		if (!this.isMetadataReady(file)) return;
 		if (this.isFileExcluded(file)) return;
 		const result = await this.matchAndMoveFile(file);
 		if (result == null) return;
@@ -188,6 +190,16 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 			tags: tags ?? [],
 			frontmatter: cache?.frontmatter,
 		};
+	}
+
+	/**
+	 * A markdown note the metadata cache hasn't indexed yet (vault still loading at
+	 * startup, or a note that was only just created) has unknown tags/frontmatter, so
+	 * tag/frontmatter exclusions can't be checked and it would be routed on its file
+	 * name alone. Skip it - the next trigger or sweep picks it up once it's indexed.
+	 */
+	private isMetadataReady(file: obsidian.TFile): boolean {
+		return file.extension !== "md" || this.app.metadataCache.getFileCache(file) != null;
 	}
 
 	isFileExcluded(file: obsidian.TFile): boolean {

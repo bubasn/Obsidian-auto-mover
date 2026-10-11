@@ -66,3 +66,24 @@ describe("automatic moving timer", () => {
 		expect(sweep).not.toHaveBeenCalled();
 	});
 });
+
+describe("notes the metadata cache hasn't indexed yet", () => {
+	it("are skipped, so tag exclusions can't be bypassed before the cache is ready", async () => {
+		writeFile(vault.dir, "Invoice 1.md", "---\ntags: [archive]\n---\n");
+		plugin = makePlugin({
+			rules: [new Rule({ matchType: "fileName", pattern: "^Invoice" }, "Finance")],
+			exclusionRules: [new ExclusionRule({ matchType: "tag", tags: ["#archive"] })],
+		});
+
+		await plugin.goThroughAllFiles();
+		expect(exists(vault.dir, "Invoice 1.md")).toBe(true);
+
+		caches.set("Invoice 1.md", { tags: [{ tag: "#archive" }] });
+		await plugin.goThroughAllFiles();
+		expect(exists(vault.dir, "Invoice 1.md")).toBe(true);
+
+		caches.set("Invoice 1.md", {});
+		await plugin.goThroughAllFiles();
+		expect(exists(vault.dir, "Finance/Invoice 1.md")).toBe(true);
+	});
+});
