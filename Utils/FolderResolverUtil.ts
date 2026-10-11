@@ -40,9 +40,14 @@ function isBoundary(ch: string | undefined): boolean {
 	return !/[\p{L}\p{N}]/u.test(ch);
 }
 
+/** For comparing names: ignores letter case, and Unicode composition (macOS stores "ä" as "a" + a combining mark, NFD; tags and typed text are usually NFC). */
+function foldName(name: string): string {
+	return name.normalize("NFC").toLowerCase();
+}
+
 function matchesStrategy(name: string, code: string, strategy: MatchStrategy): boolean {
-	const lowerName = name.toLowerCase();
-	const lowerCode = code.toLowerCase();
+	const lowerName = foldName(name);
+	const lowerCode = foldName(code);
 	if (lowerCode === "") return false;
 
 	switch (strategy) {
@@ -148,7 +153,7 @@ class FolderResolverUtil {
 			if (matches.length > 1) {
 				// A sibling whose name is the segment itself (just differently cased) is
 				// not ambiguous with "<segment> - Something" - prefer it.
-				const sameName = matches.filter((m) => m.name.toLowerCase() === segment.toLowerCase());
+				const sameName = matches.filter((m) => foldName(m.name) === foldName(segment));
 				if (sameName.length === 1) matches = sameName;
 			}
 

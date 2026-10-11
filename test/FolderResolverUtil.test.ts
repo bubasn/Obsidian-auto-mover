@@ -118,4 +118,15 @@ describe("FolderResolverUtil.resolve - unicode names", () => {
 		const result = folderResolverUtil.resolve("Kurser/HÄLSA", { fuzzyEnabled: true, matchStrategy: "startsWith" });
 		expect(result).toEqual({ path: "Kurser/Hälsa – Grundkurs 🍎", matchType: "fuzzy" });
 	});
+
+	it("matches a decomposed (NFD, macOS-style) folder name against a composed tag (OPEN-09)", () => {
+		const nfd = "Ha\u0308lsa – Grundkurs";
+		mkdirp(vault.dir, `Kurser/${nfd}`);
+		mkdirp(vault.dir, "Ämnen/O\u0308vrigt");
+		expect(folderResolverUtil.resolve("Kurser/hälsa", { fuzzyEnabled: true, matchStrategy: "startsWith" })).toEqual({
+			path: `Kurser/${nfd}`,
+			matchType: "fuzzy",
+		});
+		expect(folderResolverUtil.resolve("Ämnen/Övrigt", { fuzzyEnabled: true, matchStrategy: "exact" }).path).toBe("Ämnen/O\u0308vrigt");
+	});
 });
