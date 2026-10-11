@@ -30,7 +30,15 @@ export class SettingsTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		containerEl.addClass("amr-settings");
-		const save = () => this.plugin.saveData(this.plugin.settings);
+		const save = () => this.plugin.saveSettings();
+
+		if (this.plugin.settingsUnreadable) {
+			containerEl.createEl("p", {
+				cls: "amr-section-desc mod-warning",
+				attr: { role: "alert" },
+				text: "data.json couldn't be read, so these are the default settings and changes are not saved. Fix or delete the file and reload the plugin, or import a settings backup.",
+			});
+		}
 
 		containerEl.createEl("p", {
 			cls: "amr-section-desc amr-intro",
@@ -125,7 +133,7 @@ export class SettingsTab extends PluginSettingTab {
 		const onChange = () => {
 			if (saveTimeout) clearTimeout(saveTimeout);
 			saveTimeout = setTimeout(() => {
-				this.plugin.saveData(this.plugin.settings);
+				this.plugin.saveSettings();
 			}, 500);
 			globalPreview?.update();
 			rulesSectionHandle?.updateCount();
@@ -256,6 +264,8 @@ export class SettingsTab extends PluginSettingTab {
 					const importedSettings = await settingsIO.importSettings();
 					if (importedSettings) {
 						this.plugin.settings = importedSettings;
+						// Importing is a deliberate replace, so it may overwrite an unreadable data.json.
+						this.plugin.settingsUnreadable = false;
 						await save();
 						this.plugin.app.workspace.trigger("AutoMover:automatic-moving-update", this.plugin.settings);
 						this.display();

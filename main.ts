@@ -38,12 +38,14 @@ interface MoveAttemptResult {
 
 export default class AutoMoverPlugin extends obsidian.Plugin {
 	settings: Settings.AutoMoverSettings;
+	/** data.json exists but couldn't be read. The defaults are used, and saving is off so the file isn't silently replaced. An Import turns saving back on. */
+	settingsUnreadable = false;
 
 	async onload() {
 		movingUtil.init(this.app);
 		templaterUtil.init(this.app);
 		settingsIO.init(this.app);
-		this.settings = Settings.buildSettings(await this.loadData());
+		this.settings = Settings.buildSettings(await this.loadSettingsData());
 		loggerUtil.init(this);
 		this.addSettingTab(new SettingsTab(this.app, this));
 
@@ -239,6 +241,35 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		// requested "1dl042" - report where it actually went.
 		const destinationFolder = outcome === "moved" ? file.path.slice(0, Math.max(0, file.path.lastIndexOf("/"))) : resolution.path;
 		return { outcome, destinationFolder };
+	}
+
+	/**
+	 * Obsidian's loadData() returns null when data.json is missing (first run), and
+	 * undefined when the file can't be parsed. A corrupt file used to be replaced with
+	 * the defaults by the next settings change.
+	 */
+	private async loadSettingsData(): Promise<unknown> {
+		let loaded: unknown;
+		try {
+			loaded = await this.loadData();
+		} catch (e) {
+			loggerUtil.error("Failed to read data.json", e);
+		}
+		if (loaded === undefined) {
+			this.settingsUnreadable = true;
+			loggerUtil.warnNotice(
+				"Couldn't read data.json (not valid JSON?). Using the default settings, and changes won't be saved. Fix or delete the file and reload the plugin, or import a settings backup.",
+			);
+		}
+		return loaded;
+	}
+
+	async saveSettings(): Promise<void> {
+		if (this.settingsUnreadable) {
+			loggerUtil.warn("Settings not saved: data.json couldn't be read at load, so it is left untouched.");
+			return;
+		}
+		await this.saveData(this.settings);
 	}
 
 	async onunload() {

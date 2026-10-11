@@ -108,6 +108,16 @@ describe("settings tab layout", () => {
 	});
 });
 
+describe("unreadable data.json banner (OPEN-12)", () => {
+	it("warns at the top of the tab that changes aren't saved", () => {
+		render();
+		expect(root.querySelector(".mod-warning[role=alert]")).toBeNull();
+		plugin.settingsUnreadable = true;
+		tab.display();
+		expect(root.querySelector(".mod-warning[role=alert]")?.textContent).toContain("changes are not saved");
+	});
+});
+
 describe("settings tab interactions", () => {
 	it("reorders rules with the arrow keys on the drag handle", () => {
 		const settings = sample();

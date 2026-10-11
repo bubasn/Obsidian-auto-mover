@@ -215,3 +215,42 @@ describe("simple builder rules end to end", () => {
 		expect(exists(vault.dir, "Archive/Invoice 1.md")).toBe(true);
 	});
 });
+
+describe("unreadable data.json (OPEN-12)", () => {
+	// Obsidian's loadData() returns null when data.json is missing, and undefined (after
+	// logging "failed to read JSON") when the file isn't valid JSON.
+	async function loadWith(loadData: () => Promise<unknown>) {
+		const app = createTestApp(vault.dir, caches);
+		const p = new AutoMoverPlugin(app as never, { id: "auto-mover" } as never);
+		p.loadData = loadData;
+		const saveData = vi.fn(async () => {});
+		p.saveData = saveData;
+		const warnNotice = vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
+		await p.onload();
+		return { p, saveData, warnNotice };
+	}
+
+	it("falls back to the defaults with a notice, and doesn't overwrite the file", async () => {
+		const { p, saveData, warnNotice } = await loadWith(async () => undefined);
+		expect(p.settings).toEqual(buildSettings({}));
+		expect(warnNotice).toHaveBeenCalledWith(expect.stringContaining("data.json"));
+		await p.saveSettings();
+		expect(saveData).not.toHaveBeenCalled();
+	});
+
+	it("also survives loadData throwing", async () => {
+		const { p, saveData } = await loadWith(async () => {
+			throw new SyntaxError("Unexpected token");
+		});
+		expect(p.settings.rules).toEqual([]);
+		await p.saveSettings();
+		expect(saveData).not.toHaveBeenCalled();
+	});
+
+	it("a missing data.json (first run) is not an error and saves normally", async () => {
+		const { p, saveData, warnNotice } = await loadWith(async () => null);
+		expect(warnNotice).not.toHaveBeenCalled();
+		await p.saveSettings();
+		expect(saveData).toHaveBeenCalledTimes(1);
+	});
+});
