@@ -1,4 +1,4 @@
-import type { AutoMoverSettings } from "Settings/Settings";
+import { buildSettings, type AutoMoverSettings } from "Settings/Settings";
 import { migrateSettings } from "Settings/Migrations";
 import loggerUtil from "Utils/LoggerUtil";
 import { TFile } from "obsidian";
@@ -53,7 +53,9 @@ class SettingsIO {
 	private async exportToVault(settingsData: string): Promise<boolean> {
 		try {
 			const filename = "AutoMover_settings.json";
-			await this.app.vault.create(filename, settingsData);
+			const existing = this.app.vault.getAbstractFileByPath(filename);
+			if (existing instanceof TFile) await this.app.vault.modify(existing, settingsData);
+			else await this.app.vault.create(filename, settingsData);
 			loggerUtil.infoNotice(`Settings exported to vault: ${filename}`);
 			return true;
 		} catch (error) {
@@ -74,8 +76,8 @@ class SettingsIO {
 			if (fileContent === null) {
 				return null;
 			}
-			const importedSettings = migrateSettings(JSON.parse(fileContent));
-			if (!this.validateSettings(importedSettings)) {
+			const importedSettings = this.parseSettings(fileContent);
+			if (importedSettings == null) {
 				loggerUtil.warnNotice("Invalid settings file format");
 				return null;
 			}
@@ -96,8 +98,8 @@ class SettingsIO {
 				return null;
 			}
 			const fileContent = await this.app.vault.read(file);
-			const importedSettings = migrateSettings(JSON.parse(fileContent));
-			if (!this.validateSettings(importedSettings)) {
+			const importedSettings = this.parseSettings(fileContent);
+			if (importedSettings == null) {
 				loggerUtil.warnNotice("Invalid settings file format");
 				return null;
 			}
@@ -153,6 +155,18 @@ class SettingsIO {
 			document.body.appendChild(input);
 			input.click();
 		});
+	}
+
+	/**
+	 * Migrates, validates, then fills in the defaults - same as loading data.json, so an
+	 * older export (missing e.g. `autoCreateFolders` or `collapseSections`) doesn't leave
+	 * those settings undefined. Null when the file isn't a usable settings object.
+	 */
+	private parseSettings(fileContent: string): AutoMoverSettings | null {
+		const parsed = JSON.parse(fileContent);
+		if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+		if (!this.validateSettings(migrateSettings(JSON.parse(fileContent)))) return null;
+		return buildSettings(parsed);
 	}
 
 	/**

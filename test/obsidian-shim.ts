@@ -161,6 +161,10 @@ export class Vault {
 		return new TFile(relPath);
 	}
 
+	async modify(file: TAbstractFile, data: string): Promise<void> {
+		fs.writeFileSync(this.abs(file.path), data, "utf8");
+	}
+
 	async read(file: TAbstractFile): Promise<string> {
 		return fs.readFileSync(this.abs(file.path), "utf8");
 	}
