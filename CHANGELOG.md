@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased (pass 3, 2026-10-11)
+
+### Added
+- Renaming a file is now a trigger. It runs when Move on open or Move on save is on,
+  goes through the same move queue, and ignores the rename events of the plugin's own
+  moves, so a move can't trigger another one. (b50ff37)
+
+### Fixed
+- A note already sitting in one of several ambiguous fuzzy candidates (e.g. filed there
+  by hand) no longer warns on every trigger and sweep. It stays where it is. (3cf3d9f)
+- Tag patterns ignore letter case, like Obsidian's tags: `^#important$` matches
+  `#Important`. (44660cc)
+- The duplicate-name check ignores letter case, so `note.md` isn't moved next to
+  `Note.md` (on macOS/Windows that rename failed). (8957261)
+- An invalid regex is logged once instead of on every evaluation. (166fad1)
+- Fuzzy folder matching compares names in Unicode NFC, so a macOS-style (NFD) folder
+  name matches a tag or typed name. (58eaa7b)
+- If the move itself fails, the folders and folder note it just created are removed
+  again. Nothing that existed before is touched. (2582d05)
+- The "Contains" builder no longer matches the extension (`md` matched every note).
+  Saved builder patterns are rebuilt on load; hand-written regexes are left alone. (c3637c8)
+- A `data.json` that isn't valid JSON no longer gets silently replaced. The plugin starts
+  with the defaults, shows a notice and a banner in its settings tab, and doesn't save
+  until the file is fixed or settings are imported. (e58330d)
+- "Templater isn't installed" is shown once per session, not once per folder note. (066cee2)
+- Object frontmatter values are skipped instead of matching as `[object Object]`. (1753e3a)
+- A folder note Templater didn't create (it returned nothing) is no longer logged as
+  created. (a9101c0)
+
+### Changed
+- The sandbox integration test runs in a temp vault instead of rebuilding
+  `AutoMover Test Sandbox/` in the dev vault. (eeb82a3)
+- Removed the unused `asyncloadSettings()`. (ba4acfc)
+
+### Tests
+- 128 → 145 tests. Each fix has a regression test that fails on the code before it.
+
 ## Unreleased (pass 2, 2026-10-11)
 
 ### Fixed

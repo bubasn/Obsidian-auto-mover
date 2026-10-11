@@ -17,7 +17,9 @@ preview and folder-note templates.
    looks for a similar existing folder. Otherwise the folder is created, or the move is
    skipped when "Create missing folders" is off.
 6. The file is moved with `fileManager.renameFile`, so links to it are updated. A file is
-   never overwritten.
+   never overwritten: a name already taken at the destination, also in different letter
+   case (`Note.md` vs `note.md`), is a duplicate and the move is skipped. If the move
+   itself fails, the folders and folder note it just created are removed again.
 
 ## Rule syntax
 
@@ -26,8 +28,8 @@ preview and folder-note templates.
 | Type | Tested against | Example |
 | --- | --- | --- |
 | File name | The file name **with** extension (`Scroll 42.md`, `scan.pdf`) | `^Invoice` |
-| Tag | Each of the note's tags, with `#` (frontmatter and inline, nested tags as `#a/b`) | `^#course/(.+)$` |
-| Frontmatter field | The field's value (each entry of a list). The key's letter case is ignored, so `Project` also reads `project:` | `Project` = `^Website Redesign$` |
+| Tag | Each of the note's tags, with `#` (frontmatter and inline, nested tags as `#a/b`). Letter case is ignored, like Obsidian's tags: `^#important$` matches `#Important` | `^#course/(.+)$` |
+| Frontmatter field | The field's value (each entry of a list). The key's letter case is ignored, so `Project` also reads `project:`. Object values (nested YAML) are skipped | `Project` = `^Website Redesign$` |
 
 In an **exclusion**, *File name* is tested against the full vault path
 (`Archive/2026/Old.md`), so it can exclude a whole folder.
@@ -44,13 +46,14 @@ New rules start in the simple builder, which writes the regex for you:
 | Exact match / This file or folder / Exact tag | `Invoice` matches `Invoice.md`, `Invoice.pdf` | `Archive` matches `Archive.md` and everything in `Archive/` | `#meeting` (the `#` is added if missing) |
 | Starts with | `Scroll ` on `Scroll 42.md` gives `$1` = `42` | `Archive` matches `Archive…` | – |
 | Ends with | `-draft` on `Essay-draft.md` gives `$1` = `Essay` | | – |
-| Contains | anywhere, extension included | anywhere in the path | – |
+| Contains | anywhere in the name, not in the extension (`md` doesn't match every note) | anywhere in the path, not in the extension | – |
 | This tag's subtags | – | – | `#course` on `#course/uu/1dl042` gives `$1` = `uu/1dl042` (not `#course` itself) |
 
 The extension is optional and never part of `$1`. Type real regex syntax (`\d`, `[...]`,
 `|`, `.+`) or press **Type regex instead** to write the pattern yourself. Raw patterns
-are plain JavaScript regexes, case-sensitive, tested unanchored. An invalid regex is
-flagged in the field and never matches.
+are plain JavaScript regexes, tested unanchored. File-name and frontmatter patterns
+are case-sensitive, tag patterns are not. An invalid regex is flagged in the field,
+never matches, and is logged to the console once.
 
 ### Destination folder
 
@@ -86,11 +89,14 @@ the existing sibling folders under the already-resolved parent:
 - **Strategies:** `Starts with` (default), `Exact name`, `Ends with`, `Contains`. The
   global default is in Advanced, and each rule can override it under **More options**
   (sub-rules inherit the parent's override).
-- Letter case is ignored. A match needs a word boundary: any character that isn't a letter or
+- Letter case is ignored, and so is Unicode composition: macOS stores `ä` as `a` plus a
+  combining mark (NFD), and it still matches a typed or tagged `ä` (NFC).
+- A match needs a word boundary: any character that isn't a letter or
   digit in any script. So `1DL042` matches `1DL042 - Programmering` but not `1DL0421`, and
   `Gr` doesn't match `Grönsaker`.
 - **Several matches → the move is skipped** (fail-safe) and a warning is logged. If
   exactly one of them has the same name in different letter case, that one is used.
+  A note that already sits in (or under) exactly one of them stays there, without a warning.
 - No match → that segment and everything below it are created (or skipped, see
   *Create missing folders*).
 
@@ -99,7 +105,9 @@ the existing sibling folders under the already-resolved parent:
 A rule's **More options → Folder-note template** creates a note named after the folder
 (`Courses/1dl777/1dl777.md`) when *that rule creates a new folder*. Only the deepest
 new folder gets one. Templater's API is used when Templater is installed, so `<% %>` commands
-run. Otherwise the template text is copied as is. A note that is itself named like the
+run. If Templater reports an error and creates nothing, the move still happens and no
+folder note is logged as created. Without Templater the template text is copied as is,
+and a notice says so once per session. A note that is itself named like the
 new folder becomes the folder note, and no template copy is made.
 
 ## Triggers
@@ -108,11 +116,11 @@ new folder becomes the folder note, and no template copy is made.
 | --- | --- |
 | Move on open | A file is opened. |
 | Move on save | A markdown note is re-indexed after a change (metadataCache `changed`, so the *new* tags and frontmatter are used; this also covers notes created by sync or templates). Other files: on vault `modify`. |
+| Rename | A file is renamed or moved by you, while Move on open or Move on save is on. The plugin's own moves are renames too; they are ignored, so a move never triggers another one. |
 | Move on a timer | A sweep when the plugin loads, then every hh:mm:ss. Turning it on or changing the interval only re-arms the timer, so the first run is one interval later. |
 | Move files | Command palette, ribbon icon, or the settings button. Sweeps every file once. |
 
-Not triggers: renaming a file or creating a folder. A rename is picked up by the next
-open, save or sweep.
+Not a trigger: creating a folder.
 
 Markdown notes the metadata cache hasn't indexed yet are skipped until it has. Moves
 run one at a time (one queue for all triggers). Notices: a successful move always shows
@@ -153,6 +161,11 @@ On load and on import it is migrated and cleaned:
 - Simple-builder patterns saved by older versions are rebuilt if unchanged since.
   Hand-edited patterns are left alone.
 
+If `data.json` exists but isn't valid JSON, the plugin starts with the default settings
+(no rules, so nothing moves), shows a notice and a warning at the top of its settings tab,
+and **doesn't save** until you fix or delete the file and reload the plugin. An Import
+replaces it and turns saving back on.
+
 **Export/Import** (Advanced) writes or reads one JSON file. Without a file picker (mobile)
 it uses `AutoMover_settings.json` in the vault root, and a new export overwrites it.
 
@@ -170,6 +183,6 @@ Obsidian API is stubbed by `test/obsidian-shim.ts`, whose rename/create refuse t
 overwrite, like Obsidian. `test/SettingsTab.test.ts` renders the settings tab under
 happy-dom and checks labels, order, keyboard reorder and two computed styles.
 
-`test/integration.sandbox.test.ts` runs against the real dev vault: it deletes and
-rebuilds `AutoMover Test Sandbox/` on every run, and only sees files in that folder.
+`test/integration.sandbox.test.ts` runs the whole plugin with a realistic rule set in a
+temp vault that is deleted afterwards. It no longer touches the dev vault.
 Manual test cases are indexed in `Plugin Tests/AutoMover Enhanced/README.md` in the vault.
