@@ -1,76 +1,175 @@
 # AutoMover Enhanced
 
 Personal fork of [al0cam/AutoMover](https://github.com/al0cam/AutoMover) (plugin id `auto-mover`).
-It moves notes into folders based on ordered rules. On top of the original it adds
-fuzzy folder matching, AND/OR multi-tag rules, nested sub-rules, and folder-note
-templates.
+It moves notes and other files into folders by ordered rules on the file name, tags or a
+frontmatter field. On top of the original it adds fuzzy folder matching, AND/OR
+multi-tag rules, nested sub-rules, a simple pattern builder, a live "Test a note"
+preview and folder-note templates.
 
-## Features
+## How a file is routed
 
-- **Ordered rules, first match wins.** Rules are tried top to bottom. A rule can have
-  sub-rules (any match type, any depth). They are tried only after the parent matched,
-  and they route into a folder *inside* the parent's destination. A sub-rule folder of
-  `./` means "the parent's folder itself".
-- **Rule types (match on):**
-  - *File name*: regex against the note's file name (e.g. `^Invoice`).
-  - *Tag*: one or more tag regexes with match mode **Any (OR)** or **All (AND)**.
-  - *Frontmatter field*: regex against a frontmatter value (e.g. `Project` = `^Website Redesign$`).
-  - A simple builder (Exact / Starts with / Ends with / Contains / "this tag's subtags")
-    writes the regex for you. Type real regex syntax to switch to raw regex.
-- **Capture groups.** `$1`, `$2`, ... in the destination folder are filled from the regex
-  that matched. For an OR tag rule, that is whichever pattern actually matched (the first
-  pattern is preferred).
-- **Fuzzy folder matching** (global toggle, default on). If the computed destination
-  doesn't exist, each missing path segment is matched against existing sibling folders
-  using the match strategy (`startsWith` by default, also `exact`, `endsWith`, `contains`).
-  Matching is case-insensitive and needs a word boundary. So `Courses/1dl042` routes into
-  `Courses/1DL042 - Programmering`, and `Courses/1dl042/important` into
-  `Courses/1DL042 - Programmering/important`.
-  - If several siblings match, the move is **skipped** (fail-safe) and a warning is
-    logged. The exception is when exactly one sibling has the same name in different
-    letter case: that one is chosen.
-  - If nothing matches, the literal path is created, unless "create missing folders" is
-    off. Then the move is skipped.
-- **Exclusions.** A flat list of conditions checked before any rule. A file-name
-  exclusion matches against the full vault path, so you can exclude a whole folder.
-- **Folder-note templates.** A rule can name a template. When that rule *creates* a new
-  folder, a note named after the folder is created inside it. The plugin uses Templater's
-  API when Templater is installed, and otherwise copies the template text as-is.
-- **Triggers:** move on file open, move on save (modify), a repeating timer, the
-  "Move files" command, and a ribbon icon.
-- **Safety:**
-  - Moves run one at a time.
-  - A file is never overwritten (if the destination name exists, it is skipped as a duplicate).
-  - Notes the metadata cache hasn't indexed yet are skipped until it has.
-  - Links are updated through `fileManager.renameFile`.
-- **"Try it" preview** in settings shows which rule and sub-rule would match a sample
-  name, tags or frontmatter, and where the note would go.
-- **Import/Export** settings as one JSON file. Old AutoMover settings (`movingRules`,
-  `tagRules`, `projectRules`, unversioned) are migrated to the current schema (v3) on
-  load and on import.
+1. **Exclusions** are checked first. A file that matches any enabled exclusion is never moved.
+2. **Rules** are tried top to bottom. The **first** enabled rule that matches and has a folder wins.
+3. That rule's **sub-rules** are tried the same way. A matching sub-rule moves the note into
+   a folder *inside* the parent's folder. If no sub-rule matches, the note goes to the parent's folder.
+4. `$1`, `$2`, ... in the folder are filled in, and the path is cleaned up (see below).
+5. The folder is **resolved**: an existing folder is used as is. Otherwise fuzzy matching
+   looks for a similar existing folder. Otherwise the folder is created, or the move is
+   skipped when "Create missing folders" is off.
+6. The file is moved with `fileManager.renameFile`, so links to it are updated. A file is
+   never overwritten.
 
-## Settings
+## Rule syntax
 
-| Setting | Default | Meaning |
+### Match on
+
+| Type | Tested against | Example |
 | --- | --- | --- |
-| Move on open / Move on save | on / off | Run the rules for one note when it's opened or modified. |
-| Move on a timer (hh:mm:ss) | off | Sweep the whole vault on an interval. Changing the setting only re-arms the timer. |
-| Fuzzy folder matching | on | Off = exact path, or create it if missing. |
-| Default match strategy | Starts with | Used when a rule doesn't set its own. |
-| Create missing folders | on | Off = skip the move instead of creating folders. Can be overridden per rule (⚙). |
-| Templates folder | (vault) | Limits the template picker. |
-| Notify on skip | off | Also show a Notice for duplicate, ambiguous or failed moves (they are always logged). |
-| Debug logging | off | Logs each resolution (exact/fuzzy/created/ambiguous) to the console. |
+| File name | The file name **with** extension (`Scroll 42.md`, `scan.pdf`) | `^Invoice` |
+| Tag | Each of the note's tags, with `#` (frontmatter and inline, nested tags as `#a/b`) | `^#course/(.+)$` |
+| Frontmatter field | The field's value (each entry of a list). The key's letter case is ignored, so `Project` also reads `project:` | `Project` = `^Website Redesign$` |
+
+In an **exclusion**, *File name* is tested against the full vault path
+(`Archive/2026/Old.md`), so it can exclude a whole folder.
+
+A tag rule can list several tag patterns. **Any tag (OR)** needs one of them to match,
+**All tags (AND)** needs every one.
+
+### Simple builder
+
+New rules start in the simple builder, which writes the regex for you:
+
+| Mode | File name rule | Exclusion path | Tag |
+| --- | --- | --- | --- |
+| Exact match / This file or folder / Exact tag | `Invoice` matches `Invoice.md`, `Invoice.pdf` | `Archive` matches `Archive.md` and everything in `Archive/` | `#meeting` (the `#` is added if missing) |
+| Starts with | `Scroll ` on `Scroll 42.md` gives `$1` = `42` | `Archive` matches `Archive…` | – |
+| Ends with | `-draft` on `Essay-draft.md` gives `$1` = `Essay` | | – |
+| Contains | anywhere, extension included | anywhere in the path | – |
+| This tag's subtags | – | – | `#course` on `#course/uu/1dl042` gives `$1` = `uu/1dl042` (not `#course` itself) |
+
+The extension is optional and never part of `$1`. Type real regex syntax (`\d`, `[...]`,
+`|`, `.+`) or press **Type regex instead** to write the pattern yourself. Raw patterns
+are plain JavaScript regexes, case-sensitive, tested unanchored. An invalid regex is
+flagged in the field and never matches.
+
+### Destination folder
+
+- Plain path: `Finance/Invoices`.
+- **Route into a subfolder named after the match** adds `/$1`: tag `#course/1dl042`
+  with base `Courses` goes to `Courses/1dl042`.
+- Raw: `Scrolls/$1`, `Projects/$2/$1`. `$n` is capture group *n* of the rule's own
+  pattern. A pattern without groups (e.g. *Exact tag*) puts the whole match in `$1`,
+  without the `#`.
+- Sub-rule folders are relative to the parent's folder. `./` means the parent's folder itself.
+- Cleaned before use: leading, trailing and doubled `/`, `.` segments and spaces around
+  segments are dropped.
+- **Refused** (the note is not moved, `invalid_path`): a `..` segment, an unfilled `$n`
+  (the pattern has no such group), or an empty path.
+
+### Examples
+
+| Goal | Rule |
+| --- | --- |
+| Invoices to Finance | File name, Starts with `Invoice` → `Finance` |
+| Weekly scrolls by number | File name, raw `^Scroll (\d+)` → `Scrolls/$1` |
+| Course notes into existing `Courses/1DL042 - Programmering` | Tag, This tag's subtags `#course` → `Courses` + subfolder (fuzzy matching on) |
+| Course notes tagged `#important` into a subfolder | Sub-rule of the above: Tag, Exact tag `#important` → `$1` + subfolder → `Courses/1DL042 - Programmering/important` |
+| Urgent work only | Tag, `#urgent` AND `#work` → `Priority` |
+| Project notes, meetings separate | Frontmatter `Project` = `^Website Redesign$` → `Projects/Website Redesign`, sub-rule Tag `#meeting` → `Meetings` |
+| Never touch templates | Exclusion, File or folder path, This file or folder `Templates` |
+
+## Fuzzy folder matching
+
+When the computed folder doesn't exist, each missing path segment is compared with
+the existing sibling folders under the already-resolved parent:
+
+- **Strategies:** `Starts with` (default), `Exact name`, `Ends with`, `Contains`. The
+  global default is in Advanced, and each rule can override it under **More options**
+  (sub-rules inherit the parent's override).
+- Letter case is ignored. A match needs a word boundary: any character that isn't a letter or
+  digit in any script. So `1DL042` matches `1DL042 - Programmering` but not `1DL0421`, and
+  `Gr` doesn't match `Grönsaker`.
+- **Several matches → the move is skipped** (fail-safe) and a warning is logged. If
+  exactly one of them has the same name in different letter case, that one is used.
+- No match → that segment and everything below it are created (or skipped, see
+  *Create missing folders*).
+
+## Folder-note templates
+
+A rule's **More options → Folder-note template** creates a note named after the folder
+(`Courses/1dl777/1dl777.md`) when *that rule creates a new folder*. Only the deepest
+new folder gets one. Templater's API is used when Templater is installed, so `<% %>` commands
+run. Otherwise the template text is copied as is. A note that is itself named like the
+new folder becomes the folder note, and no template copy is made.
+
+## Triggers
+
+| Trigger | When |
+| --- | --- |
+| Move on open | A file is opened. |
+| Move on save | A markdown note is re-indexed after a change (metadataCache `changed`, so the *new* tags and frontmatter are used; this also covers notes created by sync or templates). Other files: on vault `modify`. |
+| Move on a timer | A sweep when the plugin loads, then every hh:mm:ss. Turning it on or changing the interval only re-arms the timer, so the first run is one interval later. |
+| Move files | Command palette, ribbon icon, or the settings button. Sweeps every file once. |
+
+Not triggers: renaming a file or creating a folder. A rename is picked up by the next
+open, save or sweep.
+
+Markdown notes the metadata cache hasn't indexed yet are skipped until it has. Moves
+run one at a time (one queue for all triggers). Notices: a successful move always shows
+one ("Moved 3 files: 2 to "Finance", 1 to "Meetings""). With **Show a notice when a
+note isn't moved** on, skips are also shown (duplicate name, ambiguous folder, missing
+folder, failed). They are always logged to the console.
+
+## Settings layout
+
+1. **When to move**: Move on open (on), Move on save (off), Move on a timer (off), Move all files now.
+2. **Rules**: cards with match type, condition, folder, sub-rules, and per-rule **More
+   options** (strategy, create folders, template). Each card has a name, an on/off toggle,
+   duplicate, delete (click twice, then Undo), collapse (shows a one-line summary), and a
+   drag handle (or focus it and press Up/Down).
+3. **Exclusions**: the same cards, with one condition each.
+4. **Test a note**: enter a sample name/path, tags or frontmatter. The matching exclusion or
+   rule (and sub-rule) is marked with a badge, the destination is shown, and rules further
+   down that would also match but never run are flagged.
+5. **Advanced** (collapsed): Fuzzy folder matching (on) and Default match strategy (Starts
+   with), Create missing folders (on), Templates folder, Show a notice when a note isn't
+   moved (off), Debug logging (off), Export/Import.
+6. **How matching works** (collapsible help).
+
+All controls have labels and are keyboard-operable. Styles use Obsidian's theme
+variables, so the tab works in light and dark themes.
+
+## Settings file
+
+`data.json` keeps the schema-v3 format (`rules`, `exclusionRules`, `moveOnOpen`, ...).
+On load and on import it is migrated and cleaned:
+
+- Original AutoMover data (`movingRules`, `tagRules`, `projectRules`, no
+  `schemaVersion`) is converted. Project rules become frontmatter `Project` rules with their
+  sub-rules, and the old precedence (project, then name, then tag) is kept.
+- Malformed entries are repaired instead of breaking matching. A rule without a pattern
+  matches nothing (it used to match every file), a missing `tags`/`subRules` no longer
+  aborts the sweep, and an old `{regex}` exclusion keeps its pattern.
+- Simple-builder patterns saved by older versions are rebuilt if unchanged since.
+  Hand-edited patterns are left alone.
+
+**Export/Import** (Advanced) writes or reads one JSON file. Without a file picker (mobile)
+it uses `AutoMover_settings.json` in the vault root, and a new export overwrites it.
 
 ## Development
 
 ```bash
 npm install
 npm run dev     # esbuild watch
-npm run build   # tsc type-check + production bundle -> main.js
-npm test        # vitest run (test/), Obsidian API stubbed by test/obsidian-shim.ts
+npm run build   # tsc type-check + production bundle -> main.js (committed)
+npm test        # vitest run
 ```
 
-Note: `test/integration.sandbox.test.ts` deletes and rebuilds the
-`AutoMover Test Sandbox/` folder in the real vault every run. Manual test cases are
-indexed in `Plugin Tests/AutoMover Enhanced/README.md` in the vault.
+Tests (`test/`) run the real plugin code against real files in temp folders. The
+Obsidian API is stubbed by `test/obsidian-shim.ts`, whose rename/create refuse to
+overwrite, like Obsidian. `test/SettingsTab.test.ts` renders the settings tab under
+happy-dom and checks labels, order, keyboard reorder and two computed styles.
+
+`test/integration.sandbox.test.ts` runs against the real dev vault: it deletes and
+rebuilds `AutoMover Test Sandbox/` on every run, and only sees files in that folder.
+Manual test cases are indexed in `Plugin Tests/AutoMover Enhanced/README.md` in the vault.
