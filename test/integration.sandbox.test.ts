@@ -1,8 +1,8 @@
 /**
  * Integration test that runs the real AutoMoverPlugin logic against real files in a
- * dedicated sandbox folder inside the actual Obsidian-dev vault (NOT the user's real
- * notes - vault.getFiles() only ever sees the vault's top level, and none of the
- * user's existing notes have a fileCache entry here, so they can never match a rule).
+ * dedicated sandbox folder inside the actual Obsidian-dev vault. vault.getFiles() is
+ * narrowed to that folder below, so the user's real notes and attachments are never
+ * candidates, even if a file-name rule is added to this test later.
  * The resulting folder tree is left in place afterward so it can be opened and
  * inspected in Obsidian directly.
  */
@@ -79,6 +79,8 @@ beforeAll(async () => {
 	fileCaches.set(`${SANDBOX}/Meeting notes.md`, { frontmatter: { Project: "Website Redesign" }, tags: [{ tag: "#meeting" }] });
 
 	const app = createTestApp(VAULT_ROOT, fileCaches);
+	const allFiles = app.vault.getFiles.bind(app.vault);
+	app.vault.getFiles = () => allFiles().filter((file) => file.path.startsWith(`${SANDBOX}/`));
 	plugin = new AutoMoverPlugin(app, { id: "auto-mover", name: "AutoMover Enhanced" });
 	plugin.loadData = async () => ({
 		schemaVersion: 3,
