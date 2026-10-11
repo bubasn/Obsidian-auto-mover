@@ -1,10 +1,8 @@
 /**
- * Integration test that runs the real AutoMoverPlugin logic against real files in a
- * dedicated sandbox folder inside the actual Obsidian-dev vault. vault.getFiles() is
- * narrowed to that folder below, so the user's real notes and attachments are never
- * candidates, even if a file-name rule is added to this test later.
- * The resulting folder tree is left in place afterward so it can be opened and
- * inspected in Obsidian directly.
+ * Integration test that runs the real AutoMoverPlugin logic, with a realistic rule set,
+ * against real files in a throwaway temp vault (removed afterwards). It used to build
+ * `AutoMover Test Sandbox/` inside the live Obsidian vault, where the running plugin
+ * could act on its notes too.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -12,28 +10,29 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import AutoMoverPlugin from "main";
 import { createTestApp, type FileCache } from "obsidian";
 import { Rule } from "Models/Rule";
+import { makeTempVault } from "./testUtils";
 
-const VAULT_ROOT = "/home/eliaso/Documents/Coding-Projects/Obsidian-dev";
+let tempVault: ReturnType<typeof makeTempVault>;
+let vaultRoot = "";
 const SANDBOX = "AutoMover Test Sandbox";
-const SANDBOX_ABS = path.join(VAULT_ROOT, SANDBOX);
 const COURSES = `${SANDBOX}/60 - Areas/Current Courses`;
 
 function write(relPath: string, content: string): void {
-	const abs = path.join(VAULT_ROOT, relPath);
+	const abs = path.join(vaultRoot, relPath);
 	fs.mkdirSync(path.dirname(abs), { recursive: true });
 	fs.writeFileSync(abs, content);
 }
 
 function mkdir(relPath: string): void {
-	fs.mkdirSync(path.join(VAULT_ROOT, relPath), { recursive: true });
+	fs.mkdirSync(path.join(vaultRoot, relPath), { recursive: true });
 }
 
 function existsInVault(relPath: string): boolean {
-	return fs.existsSync(path.join(VAULT_ROOT, relPath));
+	return fs.existsSync(path.join(vaultRoot, relPath));
 }
 
 function readInVault(relPath: string): string {
-	return fs.readFileSync(path.join(VAULT_ROOT, relPath), "utf8");
+	return fs.readFileSync(path.join(vaultRoot, relPath), "utf8");
 }
 
 const fileCaches = new Map<string, FileCache>();
@@ -44,7 +43,8 @@ function withTags(relPath: string, tags: string[]): void {
 let plugin: AutoMoverPlugin;
 
 beforeAll(async () => {
-	fs.rmSync(SANDBOX_ABS, { recursive: true, force: true });
+	tempVault = makeTempVault();
+	vaultRoot = tempVault.dir;
 
 	// Existing course folder (real-world naming: "{code} - {full name}") - fuzzy match target.
 	mkdir(`${COURSES}/1DL042 - Programmering`);
@@ -78,9 +78,7 @@ beforeAll(async () => {
 	write(`${SANDBOX}/Meeting notes.md`, "---\nProject: Website Redesign\n---\nMatches the tag sub-rule - lands in the project's Meetings folder.\n");
 	fileCaches.set(`${SANDBOX}/Meeting notes.md`, { frontmatter: { Project: "Website Redesign" }, tags: [{ tag: "#meeting" }] });
 
-	const app = createTestApp(VAULT_ROOT, fileCaches);
-	const allFiles = app.vault.getFiles.bind(app.vault);
-	app.vault.getFiles = () => allFiles().filter((file) => file.path.startsWith(`${SANDBOX}/`));
+	const app = createTestApp(vaultRoot, fileCaches);
 	plugin = new AutoMoverPlugin(app, { id: "auto-mover", name: "AutoMover Enhanced" });
 	plugin.loadData = async () => ({
 		schemaVersion: 3,
@@ -109,11 +107,10 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-	// Left in place intentionally per plan - comment out the next line to inspect
-	// in Obsidian, or leave it to keep the vault tidy on repeat runs.
+	tempVault.cleanup();
 });
 
-describe("AutoMover sandbox integration (real vault files)", () => {
+describe("AutoMover sandbox integration (real files in a temp vault)", () => {
 	it("fuzzy-matches the tag capture into the existing named course folder", () => {
 		expect(existsInVault(`${COURSES}/1DL042 - Programmering/Fuzzy match note.md`)).toBe(true);
 	});
