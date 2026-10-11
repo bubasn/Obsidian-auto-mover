@@ -310,4 +310,25 @@ describe("MovingUtil.moveFile, pass 3", () => {
 		expect(exists(vault.dir, "note.md")).toBe(true);
 		expect(readFile(vault.dir, "Areas/Note.md")).toBe("existing");
 	});
+
+	it("stays quiet for a note already in one of several ambiguous candidates (OPEN-06)", async () => {
+		mkdirp(vault.dir, "Areas/1DL999 - Course B");
+		writeFile(vault.dir, "Areas/1DL999 - Course A/note.md", "a");
+		writeFile(vault.dir, "Areas/1DL999 - Course A/important/deep.md", "b");
+		movingUtil.init(createTestApp(vault.dir));
+		const warn = vi.spyOn(loggerUtil, "warn").mockImplementation(() => {});
+		const warnNotice = vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
+		const opts = { fuzzyMatching: true, matchStrategy: "startsWith" as const, notifyOnSkip: true };
+
+		expect(await movingUtil.moveFile(getFile(vault.dir, "Areas/1DL999 - Course A/note.md"), "Areas/1DL999", opts)).toBe("no_op");
+		expect(await movingUtil.moveFile(getFile(vault.dir, "Areas/1DL999 - Course A/important/deep.md"), "Areas/1DL999/important", opts)).toBe("no_op");
+		expect(warn).not.toHaveBeenCalled();
+		expect(warnNotice).not.toHaveBeenCalled();
+
+		// A note outside both candidates is still ambiguous.
+		writeFile(vault.dir, "loose.md", "c");
+		expect(await movingUtil.moveFile(getFile(vault.dir, "loose.md"), "Areas/1DL999", opts)).toBe("ambiguous");
+		vi.restoreAllMocks();
+	});
 });
+

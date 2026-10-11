@@ -14,6 +14,8 @@ export interface FolderResolution {
 export interface FolderResolveOptions {
 	fuzzyEnabled: boolean;
 	matchStrategy: MatchStrategy;
+	/** The folder the note is in now. When several siblings match and the note already sits in (or under) one of them, that one is used. */
+	currentFolder?: string;
 }
 
 /**
@@ -89,7 +91,8 @@ function matchesStrategy(name: string, code: string, strategy: MatchStrategy): b
  *    already-resolved parent with the given strategy. Zero matches -> that segment
  *    and everything below it get created literally. Exactly one match (or exactly
  *    one whose name equals the segment case-insensitively) -> route into it. More
- *    than one match is ambiguous - callers must fail safe (skip the move).
+ *    than one match is ambiguous - callers must fail safe (skip the move) - unless
+ *    the note already sits in exactly one of them (`currentFolder`).
  */
 class FolderResolverUtil {
 	private static instance: FolderResolverUtil;
@@ -155,6 +158,13 @@ class FolderResolverUtil {
 				// not ambiguous with "<segment> - Something" - prefer it.
 				const sameName = matches.filter((m) => foldName(m.name) === foldName(segment));
 				if (sameName.length === 1) matches = sameName;
+			}
+			if (matches.length > 1 && options.currentFolder != null) {
+				// A note already filed in one of the candidates (e.g. by hand) belongs
+				// there - don't warn about it on every trigger and sweep.
+				const current = options.currentFolder;
+				const containing = matches.filter((m) => current === m.path || current.startsWith(`${m.path}/`));
+				if (containing.length === 1) matches = containing;
 			}
 
 			if (matches.length > 1) {

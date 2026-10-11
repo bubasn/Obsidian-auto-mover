@@ -72,6 +72,7 @@ class MovingUtil {
 		const resolution = folderResolverUtil.resolve(newPath, {
 			fuzzyEnabled: options.fuzzyMatching === true,
 			matchStrategy: options.matchStrategy ?? "startsWith",
+			currentFolder: file.path.slice(0, Math.max(0, file.path.lastIndexOf("/"))),
 		});
 
 		if (resolution.matchType === "ambiguous") {
