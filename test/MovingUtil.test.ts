@@ -297,3 +297,17 @@ describe("MovingUtil.moveFile", () => {
 		expect(fs.readdirSync(path.join(vault.dir, "Areas/c400"))).toEqual(["C400.md"]);
 	});
 });
+
+describe("MovingUtil.moveFile, pass 3", () => {
+	it("treats a same-name file that differs only in letter case as a duplicate (macOS/Windows, OPEN-02)", async () => {
+		writeFile(vault.dir, "note.md", "source");
+		writeFile(vault.dir, "Areas/Note.md", "existing");
+		movingUtil.init(createTestApp(vault.dir));
+
+		const outcome = await movingUtil.moveFile(getFile(vault.dir, "note.md"), "Areas");
+
+		expect(outcome).toBe("duplicate");
+		expect(exists(vault.dir, "note.md")).toBe(true);
+		expect(readFile(vault.dir, "Areas/Note.md")).toBe("existing");
+	});
+});

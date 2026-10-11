@@ -95,7 +95,7 @@ class MovingUtil {
 			return "no_op";
 		}
 
-		if (this.app.vault.getAbstractFileByPath(targetPath)) {
+		if (this.hasNameClash(destinationFolder, file.name)) {
 			loggerUtil.debug(`Duplicate at "${targetPath}", skipping "${file.path}"`);
 			return "duplicate";
 		}
@@ -131,6 +131,14 @@ class MovingUtil {
 			loggerUtil.error(`Failed to move "${file.path}" -> "${targetPath}": ${e}`);
 			return "error";
 		}
+	}
+
+	/** Is `name` already taken in `folderPath`? Ignores letter case: on macOS/Windows "Note.md" and "note.md" are the same file, and the rename would fail. */
+	private hasNameClash(folderPath: string, name: string): boolean {
+		if (this.app.vault.getAbstractFileByPath(`${folderPath}/${name}`)) return true;
+		const folder = this.app.vault.getAbstractFileByPath(folderPath);
+		const lower = name.toLowerCase();
+		return folder instanceof TFolder && folder.children.some((child) => child.name.toLowerCase() === lower);
 	}
 
 	private splitPath(path: string): string[] {
