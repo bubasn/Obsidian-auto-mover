@@ -241,10 +241,6 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		return { outcome, destinationFolder };
 	}
 
-	async asyncloadSettings() {
-		this.settings = Settings.buildSettings(await this.loadData());
-	}
-
 	async onunload() {
 		timerUtil.stopTimer();
 	}
