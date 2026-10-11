@@ -32,7 +32,7 @@ const OUTCOME_LABELS: Partial<Record<MoveOutcome, string>> = {
 
 interface MoveAttemptResult {
 	outcome: MoveOutcome;
-	/** The rule's requested destination folder - only meaningful when `outcome === "moved"`. */
+	/** The folder the note actually ended up in - only meaningful when `outcome === "moved"`. */
 	destinationFolder?: string;
 }
 
@@ -222,7 +222,10 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 			templatePath: resolution.templatePath,
 			notifyOnSkip: this.settings.notifyOnSkip,
 		});
-		return { outcome, destinationFolder: resolution.path };
+		// After a fuzzy match the note lands in e.g. "1DL042 - Programmering", not the
+		// requested "1dl042" - report where it actually went.
+		const destinationFolder = outcome === "moved" ? file.path.slice(0, Math.max(0, file.path.lastIndexOf("/"))) : resolution.path;
+		return { outcome, destinationFolder };
 	}
 
 	async asyncloadSettings() {

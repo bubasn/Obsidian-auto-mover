@@ -87,3 +87,17 @@ describe("notes the metadata cache hasn't indexed yet", () => {
 		expect(exists(vault.dir, "Finance/Invoice 1.md")).toBe(true);
 	});
 });
+
+describe("move notices", () => {
+	it("name the folder the note actually landed in after a fuzzy match", async () => {
+		mkdirp(vault.dir, "Courses/1DL042 - Programmering");
+		writeFile(vault.dir, "note.md", "");
+		caches.set("note.md", { tags: [{ tag: "#course/1dl042" }] });
+		plugin = makePlugin({ rules: [new Rule({ matchType: "tag", tags: ["^#course/(.+)$"] }, "Courses/$1")] });
+
+		await plugin.goThroughAllFiles();
+
+		expect(exists(vault.dir, "Courses/1DL042 - Programmering/note.md")).toBe(true);
+		expect(loggerUtil.infoNotice).toHaveBeenCalledWith('Moved 1 file to "Courses/1DL042 - Programmering".');
+	});
+});
