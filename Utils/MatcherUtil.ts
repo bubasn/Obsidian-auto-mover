@@ -64,9 +64,9 @@ class MatcherUtil {
 			const key = Object.keys(frontmatter).find((k) => k.toLowerCase() === field.toLowerCase());
 			if (key != null) value = frontmatter[key];
 		}
-		if (value == null) return [];
-		if (Array.isArray(value)) return value.map((v) => String(v));
-		return [String(value)];
+		// Only plain values are matched: an object (nested YAML) would read as "[object Object]".
+		const values = Array.isArray(value) ? value : [value];
+		return values.filter((v) => v != null && typeof v !== "object").map((v) => String(v));
 	}
 
 	/** Does `matcher` match this note at all? */

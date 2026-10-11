@@ -26,6 +26,14 @@ describe("frontmatter matching", () => {
 	});
 });
 
+describe("frontmatter object values (OPEN-14)", () => {
+	it("an object value never matches as '[object Object]'", () => {
+		const rule = new Rule({ matchType: "frontmatter", frontmatterField: "meta", pattern: "object" }, "X");
+		expect(matcherUtil.matches(rule, note({ frontmatter: { meta: { a: 1 } } }))).toBe(false);
+		expect(matcherUtil.matches(rule, note({ frontmatter: { meta: [{ a: 1 }, "object"] } }))).toBe(true);
+	});
+});
+
 describe("tag matching", () => {
 	it("AND requires every pattern, OR any of them", () => {
 		const and = new Rule({ matchType: "tag", tags: ["^#a$", "^#b$"], matchMode: "all" }, "X");
