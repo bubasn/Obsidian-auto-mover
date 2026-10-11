@@ -74,12 +74,18 @@ class TemplaterUtil {
 		if (templaterPlugin?.templater) {
 			try {
 				const folder = this.app.vault.getAbstractFileByPath(folderPath);
-				await templaterPlugin.templater.create_new_note_from_template(
+				const created = await templaterPlugin.templater.create_new_note_from_template(
 					templateFile,
 					folder instanceof TFolder ? folder : folderPath,
 					folderName,
 					false,
 				);
+				// Templater reports its own errors (e.g. a template syntax error) and then
+				// returns nothing instead of throwing.
+				if (created == null) {
+					loggerUtil.warn(`Templater didn't create folder note "${notePath}" from template "${templatePath}"`);
+					return false;
+				}
 				loggerUtil.debug(`Created folder note "${notePath}" from template "${templatePath}" via Templater`);
 				return true;
 			} catch (e) {

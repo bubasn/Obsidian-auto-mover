@@ -330,5 +330,20 @@ describe("MovingUtil.moveFile, pass 3", () => {
 		expect(await movingUtil.moveFile(getFile(vault.dir, "loose.md"), "Areas/1DL999", opts)).toBe("ambiguous");
 		vi.restoreAllMocks();
 	});
+
+	it("doesn't report a folder note Templater didn't create as created (OPEN-05)", async () => {
+		mkdirp(vault.dir, "Areas/New");
+		writeFile(vault.dir, "Templates/Course.md", "template");
+		const fakeTemplater = { templater: { create_new_note_from_template: async () => undefined } };
+		const app = createTestApp(vault.dir, new Map(), { "templater-obsidian": fakeTemplater });
+		templaterUtil.init(app);
+		const warn = vi.spyOn(loggerUtil, "warn").mockImplementation(() => {});
+		const debug = vi.spyOn(loggerUtil, "debug").mockImplementation(() => {});
+
+		expect(await templaterUtil.createFolderNote("Areas/New", "Templates/Course.md")).toBe(false);
+		expect(debug).not.toHaveBeenCalledWith(expect.stringContaining("Created folder note"));
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Templater didn't create"));
+		vi.restoreAllMocks();
+	});
 });
 
