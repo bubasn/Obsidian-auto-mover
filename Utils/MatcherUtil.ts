@@ -32,11 +32,13 @@ class MatcherUtil {
 		return MatcherUtil.instance;
 	}
 
-	private getCompiledRegex(pattern: string): RegExp {
-		if (!this.regexCache.has(pattern)) {
-			this.regexCache.set(pattern, new RegExp(pattern));
+	/** Tag patterns are compiled with the "i" flag: Obsidian treats `#Important` and `#important` as the same tag. */
+	private getCompiledRegex(pattern: string, flags = ""): RegExp {
+		const key = `${flags}/${pattern}`;
+		if (!this.regexCache.has(key)) {
+			this.regexCache.set(key, new RegExp(pattern, flags));
 		}
-		return this.regexCache.get(pattern)!;
+		return this.regexCache.get(key)!;
 	}
 
 	public isValidRegex(pattern: string): boolean {
@@ -78,7 +80,7 @@ class MatcherUtil {
 				const invalid = patterns.find((p) => !this.isValidRegex(p));
 				if (invalid != null) return false;
 				const patternMatches = (pattern: string) => {
-					const regex = this.getCompiledRegex(pattern);
+					const regex = this.getCompiledRegex(pattern, "i");
 					return ctx.tags.some((tag) => regex.test(tag));
 				};
 				return matcher.matchMode === "all" ? patterns.every(patternMatches) : patterns.some(patternMatches);
@@ -105,7 +107,7 @@ class MatcherUtil {
 				// than returning null and leaving a literal "$1" in the destination.
 				for (const pattern of matcher.tags) {
 					if (pattern === "" || !this.isValidRegex(pattern)) continue;
-					const regex = this.getCompiledRegex(pattern);
+					const regex = this.getCompiledRegex(pattern, "i");
 					for (const tag of ctx.tags) {
 						const m = tag.match(regex);
 						if (m) return m;

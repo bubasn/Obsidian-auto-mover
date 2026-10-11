@@ -36,9 +36,11 @@ describe("tag matching", () => {
 		expect(matcherUtil.matches(or, note({ tags: [] }))).toBe(false);
 	});
 
-	it("is case-sensitive (documented limitation, OPEN-01)", () => {
+	it("ignores letter case, like Obsidian's own tags (OPEN-01)", () => {
 		const rule = new Rule({ matchType: "tag", tags: ["^#important$"] }, "X");
-		expect(matcherUtil.matches(rule, note({ tags: ["#Important"] }))).toBe(false);
+		expect(matcherUtil.matches(rule, note({ tags: ["#Important"] }))).toBe(true);
+		const grouped = new Rule({ matchType: "tag", tags: ["^#course/(.+)$"] }, "Courses/$1");
+		expect(ruleEngineUtil.resolveDestination(grouped, note({ tags: ["#Course/1DL042"] })).path).toBe("Courses/1DL042");
 	});
 
 	it("nested tags capture the whole sub-path for $1", () => {
