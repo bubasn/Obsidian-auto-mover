@@ -156,6 +156,7 @@ export class Vault {
 	}
 
 	async create(relPath: string, data: string): Promise<TFile> {
+		if (fs.existsSync(this.abs(relPath))) throw new Error("File already exists.");
 		fs.writeFileSync(this.abs(relPath), data, "utf8");
 		return new TFile(relPath);
 	}
@@ -165,6 +166,8 @@ export class Vault {
 	}
 
 	async rename(file: TAbstractFile, newPath: string): Promise<void> {
+		// Like Obsidian, never overwrite: fs.renameSync would silently replace the target.
+		if (fs.existsSync(this.abs(newPath))) throw new Error("Destination file already exists!");
 		fs.renameSync(this.abs(file.path), this.abs(newPath));
 		file.path = newPath;
 		file.name = newPath.split("/").filter(Boolean).pop() ?? "";

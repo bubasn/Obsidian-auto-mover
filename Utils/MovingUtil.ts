@@ -113,7 +113,11 @@ class MovingUtil {
 			}
 		}
 
-		if (folderWasMissing && resolution.matchType === "created" && options.templatePath) {
+		// A note named like its new folder ("1DL777.md" into ".../1DL777") *is* that
+		// folder's note - creating one from the template first would take its path, and
+		// the move itself would then fail on the name collision.
+		const isOwnFolderNote = file.name === `${destinationFolder.split("/").pop()}.md`;
+		if (folderWasMissing && resolution.matchType === "created" && options.templatePath && !isOwnFolderNote) {
 			await templaterUtil.createFolderNote(destinationFolder, options.templatePath);
 		}
 

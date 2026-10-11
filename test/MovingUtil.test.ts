@@ -263,4 +263,23 @@ describe("MovingUtil.moveFile", () => {
 		expect(exists(vault.dir, "Courses/New/b.md")).toBe(true);
 		vi.restoreAllMocks();
 	});
+
+	it("moves a note named like the new folder instead of colliding with its own folder note", async () => {
+		mkdirp(vault.dir, "Areas");
+		writeFile(vault.dir, "1DL777.md", "my course note");
+		writeFile(vault.dir, "Templates/Course.md", "template");
+		const app = createTestApp(vault.dir);
+		movingUtil.init(app);
+		templaterUtil.init(app);
+		vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
+
+		const outcome = await movingUtil.moveFile(getFile(vault.dir, "1DL777.md"), "Areas/1DL777", {
+			fuzzyMatching: true,
+			templatePath: "Templates/Course.md",
+		});
+
+		expect(outcome).toBe("moved");
+		expect(readFile(vault.dir, "Areas/1DL777/1DL777.md")).toBe("my course note");
+		expect(exists(vault.dir, "1DL777.md")).toBe(false);
+	});
 });
