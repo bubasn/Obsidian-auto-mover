@@ -67,7 +67,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		this.registerEvent(
 			this.app.workspace.on("AutoMover:automatic-moving-update", () => {
 				loggerUtil.debug("Automatic moving update");
-				this.automaticMoving();
+				this.scheduleAutomaticMoving();
 			}),
 		);
 
@@ -84,13 +84,24 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		});
 	}
 
+	/** Sweeps now, then re-arms the timer. Runs on load and on every timer tick. */
 	automaticMoving() {
+		if (!this.scheduleAutomaticMoving()) return;
+		this.goThroughAllFiles({ silentIfUnchanged: true });
+	}
+
+	/**
+	 * (Re)arms the timer for the next sweep without sweeping now, or stops it when
+	 * automatic moving is off. Used when the settings change - the timer field fires a
+	 * change on every keystroke, and each one used to trigger a full vault sweep.
+	 */
+	scheduleAutomaticMoving(): boolean {
 		if (!this.settings.automaticMoving || this.settings.timer == null || this.settings.timer <= 0) {
 			timerUtil.stopTimer();
-			return;
+			return false;
 		}
-		this.goThroughAllFiles({ silentIfUnchanged: true });
 		timerUtil.startTimer(this.automaticMoving.bind(this), this.settings.timer);
+		return true;
 	}
 
 	async goThroughAllFiles(options: { silentIfUnchanged?: boolean } = {}) {

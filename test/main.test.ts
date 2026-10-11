@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AutoMoverPlugin from "main";
+import { createTestApp, type FileCache } from "obsidian";
+import { Rule } from "Models/Rule";
+import { ExclusionRule } from "Models/ExclusionRule";
+import { buildSettings } from "Settings/Settings";
+import loggerUtil from "Utils/LoggerUtil";
+import movingUtil from "Utils/MovingUtil";
+import templaterUtil from "Utils/TemplaterUtil";
+import timerUtil from "Utils/TimerUtil";
+import { exists, makeTempVault, mkdirp, writeFile } from "./testUtils";
+
+let vault: ReturnType<typeof makeTempVault>;
+let caches: Map<string, FileCache>;
+let plugin: AutoMoverPlugin;
+
+function makePlugin(settings: Record<string, unknown>): AutoMoverPlugin {
+	const app = createTestApp(vault.dir, caches);
+	const p = new AutoMoverPlugin(app as never, { id: "auto-mover" } as never);
+	p.settings = buildSettings({ schemaVersion: 3, ...settings });
+	movingUtil.init(app as never);
+	templaterUtil.init(app as never);
+	loggerUtil.init(p);
+	return p;
+}
+
+beforeEach(() => {
+	vault = makeTempVault();
+	caches = new Map();
+	vi.spyOn(loggerUtil, "infoNotice").mockImplementation(() => {});
+});
+
+afterEach(() => {
+	timerUtil.stopTimer();
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+	vault.cleanup();
+});
+
+describe("automatic moving timer", () => {
+	it("a settings change only re-arms the timer - it does not sweep immediately", async () => {
+		vi.useFakeTimers();
+		plugin = makePlugin({ automaticMoving: true, timer: 1000 });
+		const sweep = vi.spyOn(plugin, "goThroughAllFiles").mockResolvedValue(undefined);
+
+		// The timer text field fires this on every keystroke.
+		plugin.scheduleAutomaticMoving();
+		plugin.scheduleAutomaticMoving();
+		plugin.scheduleAutomaticMoving();
+		expect(sweep).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime(1000);
+		expect(sweep).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(1000);
+		expect(sweep).toHaveBeenCalledTimes(2);
+	});
+
+	it("turning automatic moving off stops the pending timer", () => {
+		vi.useFakeTimers();
+		plugin = makePlugin({ automaticMoving: true, timer: 1000 });
+		const sweep = vi.spyOn(plugin, "goThroughAllFiles").mockResolvedValue(undefined);
+		plugin.scheduleAutomaticMoving();
+		plugin.settings.automaticMoving = false;
+		plugin.scheduleAutomaticMoving();
+		vi.advanceTimersByTime(5000);
+		expect(sweep).not.toHaveBeenCalled();
+	});
+});
