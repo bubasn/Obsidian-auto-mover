@@ -146,3 +146,49 @@ describe("move on save", () => {
 		expect(exists(vault.dir, "Finance/Invoice 1.pdf")).toBe(true);
 	});
 });
+
+describe("hand-edited or partial data.json", () => {
+	it("a rule with no pattern matches nothing, instead of every file in the vault", async () => {
+		writeFile(vault.dir, "a.md", "");
+		writeFile(vault.dir, "b.pdf", "");
+		caches.set("a.md", {});
+		plugin = makePlugin({ rules: [{ matchType: "fileName", folder: "Inbox" }] });
+		await plugin.goThroughAllFiles();
+		expect(exists(vault.dir, "a.md")).toBe(true);
+		expect(exists(vault.dir, "b.pdf")).toBe(true);
+		expect(exists(vault.dir, "Inbox")).toBe(false);
+	});
+
+	it("rules missing tags/subRules don't abort the sweep for every other rule", async () => {
+		writeFile(vault.dir, "Invoice 1.md", "");
+		caches.set("Invoice 1.md", {});
+		plugin = makePlugin({
+			rules: [
+				{ matchType: "tag", folder: "Tagged" },
+				{ matchType: "fileName", pattern: "^Invoice", folder: "Finance" },
+			],
+		});
+		await expect(plugin.goThroughAllFiles()).resolves.toBeUndefined();
+		expect(exists(vault.dir, "Finance/Invoice 1.md")).toBe(true);
+	});
+
+	it("an old {regex} exclusion under schemaVersion 3 keeps its pattern instead of excluding everything", async () => {
+		writeFile(vault.dir, "Templates/T.md", "");
+		writeFile(vault.dir, "Invoice 1.md", "");
+		caches.set("Templates/T.md", {});
+		caches.set("Invoice 1.md", {});
+		plugin = makePlugin({
+			rules: [new Rule({ matchType: "fileName", pattern: "\\.md$" }, "Notes")],
+			exclusionRules: [{ regex: "^Templates/" }],
+		});
+		await plugin.goThroughAllFiles();
+		expect(exists(vault.dir, "Templates/T.md")).toBe(true);
+		expect(exists(vault.dir, "Notes/Invoice 1.md")).toBe(true);
+	});
+
+	it("a null collapseSections falls back to the default", () => {
+		const settings = buildSettings({ schemaVersion: 3, collapseSections: null, rules: [null] });
+		expect(settings.collapseSections).toEqual({ tutorial: false });
+		expect(settings.rules).toEqual([]);
+	});
+});

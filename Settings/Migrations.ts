@@ -1,5 +1,6 @@
 import { Rule } from "Models/Rule";
 import { ExclusionRule } from "Models/ExclusionRule";
+import { MATCH_TYPES } from "Models/MatchType";
 import loggerUtil from "Utils/LoggerUtil";
 
 export const CURRENT_SCHEMA_VERSION = 3;
@@ -21,6 +22,45 @@ function normalizeOldTagRule(raw: any): { tags: string[]; matchMode: "any" | "al
 
 function oldMovingRuleToSubRule(raw: any): Rule {
 	return new Rule({ matchType: "fileName", pattern: raw?.regex ?? "" }, raw?.folder ?? "", [], raw?.matchStrategy, raw?.templatePath);
+}
+
+/**
+ * Fills in or coerces the fields matching reads, in place, so a hand-edited or partial
+ * rule can't break matching. A missing `pattern` used to become `new RegExp(undefined)`,
+ * which matches every file in the vault. A missing `tags` or `subRules` threw and
+ * aborted the whole sweep. An old `{regex}` exclusion keeps its pattern, and a missing
+ * or unknown `matchType` becomes "fileName" (the constructor default). Unknown keys
+ * are left alone.
+ */
+function sanitizeMatcher(raw: any): void {
+	if (!MATCH_TYPES.includes(raw.matchType)) raw.matchType = "fileName";
+	if (typeof raw.pattern !== "string") raw.pattern = typeof raw.regex === "string" ? raw.regex : "";
+	raw.tags = Array.isArray(raw.tags) ? raw.tags.map((t: unknown) => (typeof t === "string" ? t : "")) : [""];
+	if (raw.tags.length === 0) raw.tags = [""];
+	raw.matchMode = raw.matchMode === "all" ? "all" : "any";
+	if (typeof raw.frontmatterField !== "string") raw.frontmatterField = "";
+}
+
+function sanitizeRules(list: unknown): any[] {
+	if (!Array.isArray(list)) return [];
+	return list
+		.filter((raw) => raw != null && typeof raw === "object")
+		.map((raw) => {
+			sanitizeMatcher(raw);
+			if (typeof raw.folder !== "string") raw.folder = "";
+			raw.subRules = sanitizeRules(raw.subRules);
+			return raw;
+		});
+}
+
+function sanitizeExclusions(list: unknown): any[] {
+	if (!Array.isArray(list)) return [];
+	return list
+		.filter((raw) => raw != null && typeof raw === "object")
+		.map((raw) => {
+			sanitizeMatcher(raw);
+			return raw;
+		});
 }
 
 /**
@@ -94,8 +134,9 @@ export function migrateSettings(raw: any): any {
 		}
 	}
 
-	if (!Array.isArray(raw.rules)) raw.rules = [];
-	if (!Array.isArray(raw.exclusionRules)) raw.exclusionRules = [];
+	raw.rules = sanitizeRules(raw.rules);
+	raw.exclusionRules = sanitizeExclusions(raw.exclusionRules);
+	if (raw.collapseSections == null || typeof raw.collapseSections !== "object") delete raw.collapseSections;
 
 	raw.schemaVersion = CURRENT_SCHEMA_VERSION;
 	return raw;
