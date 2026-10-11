@@ -23,7 +23,7 @@
 - Fuzzy matching treated non-ASCII letters as word boundaries, so `Gr` matched
   `Grönsaker`. (5427060)
 - A note named like the new folder it was moved into collided with the folder note
-  created from the template, and wasn't moved. (10b92d7)
+  created from the template, and wasn't moved. This also applies when the names differ only in letter case. (10b92d7, 4fb8a7b)
 - Frontmatter fields are matched regardless of key case, as in the original AutoMover's
   `Project`/`project`. (0048836)
 - Import now fills in default settings. A second export to the vault (mobile) no longer
@@ -41,7 +41,7 @@
   with text, not only colour. `data.json` is unchanged. (2d3a38c)
 
 ### Tests
-- 57 → 127 tests. New: path safety, move-on-save trigger, malformed settings, builder
+- 57 → 128 tests. New: path safety, move-on-save trigger, malformed settings, builder
   patterns, unicode folders, folder-note collision, frontmatter matching, settings
   import/export, plugin-level edge cases (collisions, loops, non-markdown files, repeated
   events, notices), and a happy-dom render of the settings tab. The test shim now
