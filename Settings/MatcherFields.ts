@@ -15,6 +15,7 @@ import {
 import { attachTagSuggest } from "Utils/TagSuggest";
 import { humanizePattern } from "Utils/RuleSummaryUtil";
 import { setIcon, setTooltip, type App } from "obsidian";
+import { createFieldLabel, createLinkButton, linkLabel } from "./a11y";
 
 /**
  * Attaches a live "Reads as: ..." caption under a raw-regex pattern input, translating
@@ -49,11 +50,12 @@ function isValidRegexSyntax(pattern: string): boolean {
 
 /** Attaches a live "Invalid regex pattern" error under a raw-regex input - shown only once the field has actual (broken) regex syntax in it, since an invalid pattern otherwise just silently never matches. */
 function attachRegexError(field: HTMLElement, input: HTMLInputElement): void {
-	const error = field.createDiv({ cls: "amr-field-error" });
+	const error = field.createDiv({ cls: "amr-field-error", attr: { role: "alert" } });
 	const update = () => {
 		const valid = input.value === "" || isValidRegexSyntax(input.value);
-		error.setText(valid ? "" : "Invalid regex pattern - this condition will never match.");
+		error.setText(valid ? "" : "Invalid regex - this condition never matches until it's fixed.");
 		error.hidden = valid;
+		input.setAttribute("aria-invalid", String(!valid));
 	};
 	update();
 	input.addEventListener("input", update);
@@ -83,8 +85,9 @@ export interface MatcherFieldsOptions {
 /** The "Match on" type dropdown, shared by rule cards and exclusion cards. `onTypeChange` re-renders just the value fields below it - the rest of the card is untouched. */
 export function renderMatchTypeSelect(container: HTMLElement, matcher: Matcher, onTypeChange: () => void, onChange: () => void): void {
 	const field = container.createDiv({ cls: "amr-field amr-field-narrow" });
-	field.createEl("label", { text: "Match on", cls: "amr-field-label" });
+	const label = createFieldLabel(field, "Match on");
 	const select = field.createEl("select", { cls: "rule_input" });
+	linkLabel(label, select);
 	for (const type of MATCH_TYPES) select.createEl("option", { text: MATCH_TYPE_LABELS[type], value: type });
 	select.value = matcher.matchType;
 	select.onchange = (e) => {
@@ -102,8 +105,13 @@ export function renderMatchTypeSelect(container: HTMLElement, matcher: Matcher, 
  * since an arbitrary regex can't reliably be turned back into a base value + strategy.
  */
 function renderModeSwitchLink(container: HTMLElement, isRaw: boolean, onSwitch: () => void): void {
-	const link = container.createEl("span", { cls: "amr-mode-link", text: isRaw ? "Use simple builder instead" : "Type regex instead" });
-	link.addEventListener("click", onSwitch);
+	createLinkButton(container, isRaw ? "Use simple builder instead" : "Type regex instead", onSwitch);
+}
+
+/** Option labels for the file-name builder. For an exclusion path, "Exact match" also covers a folder's contents - say so. */
+function textModeLabel(mode: TextPatternMode, target: TextPatternTarget): string {
+	if (target === "path" && mode === "exact") return "This file or folder";
+	return TEXT_PATTERN_MODE_LABELS[mode];
 }
 
 /** Renders the base-value input + strategy dropdown for a "fileName"-style simple builder, or a plain regex field once raw mode is active (by explicit switch or auto-detected regex syntax). */
@@ -121,14 +129,15 @@ function renderTextPatternField(
 	target: TextPatternTarget,
 ): void {
 	field.empty();
-	field.createEl("label", { text: `${label}${matcher.patternBuilder ? "" : " (string or regex)"}`, cls: "amr-field-label" });
+	const labelEl = createFieldLabel(field, `${label}${matcher.patternBuilder ? "" : " (regex)"}`);
 
 	if (matcher.patternBuilder) {
 		const builder = matcher.patternBuilder;
 		const row = field.createDiv({ cls: "amr-simple-builder-row" });
 		const baseInput = row.createEl("input", { value: builder.base, cls: "rule_input", attr: { placeholder: simplePlaceholder } });
-		const modeSelect = row.createEl("select", { cls: "rule_input amr-mode-select" });
-		for (const mode of TEXT_PATTERN_MODES) modeSelect.createEl("option", { text: TEXT_PATTERN_MODE_LABELS[mode], value: mode });
+		linkLabel(labelEl, baseInput);
+		const modeSelect = row.createEl("select", { cls: "rule_input amr-mode-select", attr: { "aria-label": `${label}: how to match` } });
+		for (const mode of TEXT_PATTERN_MODES) modeSelect.createEl("option", { text: textModeLabel(mode, target), value: mode });
 		modeSelect.value = builder.mode;
 
 		const commit = () => {
@@ -160,6 +169,7 @@ function renderTextPatternField(
 		});
 	} else {
 		const input = field.createEl("input", { value: getPattern(), cls: "rule_input", attr: { placeholder } });
+		linkLabel(labelEl, input);
 		input.addEventListener("change", (e) => {
 			setPattern((e.target as HTMLInputElement).value);
 			onChange();
@@ -189,9 +199,9 @@ function renderTagPatternRow(row: HTMLElement, matcher: Matcher, idx: number, ap
 		const baseInput = inputRow.createEl("input", {
 			value: builder.base,
 			cls: "rule_input",
-			attr: { placeholder: "e.g. #resources/uu/course" },
+			attr: { placeholder: "e.g. #projects/course", "aria-label": `Tag ${idx + 1}` },
 		});
-		const modeSelect = inputRow.createEl("select", { cls: "rule_input amr-mode-select" });
+		const modeSelect = inputRow.createEl("select", { cls: "rule_input amr-mode-select", attr: { "aria-label": `Tag ${idx + 1}: how to match` } });
 		for (const mode of TAG_PATTERN_MODES) modeSelect.createEl("option", { text: TAG_PATTERN_MODE_LABELS[mode], value: mode });
 		modeSelect.value = builder.mode;
 
@@ -226,7 +236,7 @@ function renderTagPatternRow(row: HTMLElement, matcher: Matcher, idx: number, ap
 		const tagInput = wrap.createEl("input", {
 			value: matcher.tags[idx],
 			cls: "rule_input",
-			attr: { placeholder: "e.g. #meeting or #areas/uu/course/(.+)" },
+			attr: { placeholder: "e.g. ^#meeting$ or ^#course/(.+)$", "aria-label": `Tag ${idx + 1} (regex)` },
 		});
 		tagInput.addEventListener("change", (e) => {
 			matcher.tags[idx] = (e.target as HTMLInputElement).value;
@@ -273,7 +283,9 @@ export function renderMatcherValueFields(container: HTMLElement, matcher: Matche
 
 	if (matcher.matchType === "tag") {
 		const field = container.createDiv({ cls: "amr-field" });
-		field.createEl("label", { text: "Tag(s)", cls: "amr-field-label" });
+		field.setAttribute("role", "group");
+		field.setAttribute("aria-label", "Tags");
+		field.createEl("span", { text: "Tags", cls: "amr-field-label" });
 		const rerenderAll = () => renderMatcherValueFields(container, matcher, options);
 		const renderTagList = () => {
 			const existing = field.querySelector(".rule_tag_list");
@@ -283,9 +295,9 @@ export function renderMatcherValueFields(container: HTMLElement, matcher: Matche
 				const tagRow = tagsColumn.createDiv({ cls: "rule_tag_row" });
 				renderTagPatternRow(tagRow, matcher, idx, options.app, options.onChange, rerenderAll);
 				if (matcher.tags.length > 1) {
-					const removeButton = tagRow.createEl("button", { cls: "amr-icon-button amr-icon-button-danger" });
+					const removeButton = tagRow.createEl("button", { cls: "amr-icon-button amr-icon-button-danger", attr: { type: "button" } });
 					setIcon(removeButton, "x");
-					setTooltip(removeButton, "Remove this tag pattern");
+					setTooltip(removeButton, `Remove tag ${idx + 1}`);
 					removeButton.addEventListener("click", () => {
 						matcher.tags.splice(idx, 1);
 						matcher.tagBuilders?.splice(idx, 1);
@@ -294,7 +306,7 @@ export function renderMatcherValueFields(container: HTMLElement, matcher: Matche
 					});
 				}
 			});
-			const addButton = tagsColumn.createEl("button", { cls: "amr-add-tag-button", text: "+ tag pattern" });
+			const addButton = tagsColumn.createEl("button", { cls: "amr-add-tag-button", text: "+ Add tag", attr: { type: "button" } });
 			addButton.addEventListener("click", () => {
 				matcher.tags.push("");
 				if (matcher.tagBuilders) matcher.tagBuilders[matcher.tags.length - 1] = defaultTagBuilder();
@@ -305,8 +317,9 @@ export function renderMatcherValueFields(container: HTMLElement, matcher: Matche
 		renderTagList();
 
 		const matchModeField = container.createDiv({ cls: "amr-field amr-field-narrow" });
-		matchModeField.createEl("label", { text: "Match mode", cls: "amr-field-label" });
+		const matchModeLabel = createFieldLabel(matchModeField, "Match mode");
 		const matchModeSelect = matchModeField.createEl("select", { cls: "rule_input" });
+		linkLabel(matchModeLabel, matchModeSelect);
 		matchModeSelect.createEl("option", { text: "Any tag (OR)", value: "any" });
 		matchModeSelect.createEl("option", { text: "All tags (AND)", value: "all" });
 		matchModeSelect.value = matcher.matchMode;
@@ -319,24 +332,26 @@ export function renderMatcherValueFields(container: HTMLElement, matcher: Matche
 
 	// frontmatter
 	const fieldNameField = container.createDiv({ cls: "amr-field amr-field-narrow" });
-	fieldNameField.createEl("label", { text: "Frontmatter field", cls: "amr-field-label" });
+	const fieldNameLabel = createFieldLabel(fieldNameField, "Frontmatter field");
 	const fieldNameInput = fieldNameField.createEl("input", {
 		value: matcher.frontmatterField,
 		cls: "rule_input",
 		attr: { placeholder: "e.g. Project, type, status" },
 	});
+	linkLabel(fieldNameLabel, fieldNameInput);
 	fieldNameInput.addEventListener("change", (e) => {
 		matcher.frontmatterField = (e.target as HTMLInputElement).value;
 		options.onChange();
 	});
 
 	const valueField = container.createDiv({ cls: "amr-field" });
-	valueField.createEl("label", { text: "Field value (string or regex)", cls: "amr-field-label" });
+	const valueLabel = createFieldLabel(valueField, "Field value (regex - ^Website Redesign$ for an exact value)");
 	const valueInput = valueField.createEl("input", {
 		value: matcher.pattern,
 		cls: "rule_input",
-		attr: { placeholder: "e.g. Website Redesign" },
+		attr: { placeholder: "e.g. ^Website Redesign$" },
 	});
+	linkLabel(valueLabel, valueInput);
 	valueInput.addEventListener("change", (e) => {
 		matcher.pattern = (e.target as HTMLInputElement).value;
 		options.onChange();

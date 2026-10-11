@@ -1,6 +1,7 @@
 import { MATCH_STRATEGIES, MATCH_STRATEGY_LABELS, type MatchStrategy } from "Models/MatchStrategy";
 import { attachFileSuggest } from "Utils/FileSuggest";
 import type { App } from "obsidian";
+import { createFieldLabel, linkLabel } from "./a11y";
 
 interface AdvancedRuleOptionsTarget {
 	matchStrategy?: MatchStrategy;
@@ -22,9 +23,10 @@ export function renderAdvancedRuleOptions(
 	templatesFolder?: string,
 ): void {
 	const strategyField = container.createDiv({ cls: "amr-field amr-field-advanced" });
-	strategyField.createEl("label", { text: "Folder match strategy", cls: "amr-field-label" });
+	const strategyLabel = createFieldLabel(strategyField, "Fuzzy folder match strategy");
 	const strategySelect = strategyField.createEl("select", { cls: "rule_input" });
-	strategySelect.createEl("option", { text: "(use global default)", value: "" });
+	linkLabel(strategyLabel, strategySelect);
+	strategySelect.createEl("option", { text: "Default (from Advanced)", value: "" });
 	for (const strategy of MATCH_STRATEGIES) {
 		strategySelect.createEl("option", { text: MATCH_STRATEGY_LABELS[strategy], value: strategy });
 	}
@@ -36,11 +38,12 @@ export function renderAdvancedRuleOptions(
 	};
 
 	const autoCreateField = container.createDiv({ cls: "amr-field amr-field-advanced" });
-	autoCreateField.createEl("label", { text: "Auto-create missing folders", cls: "amr-field-label" });
+	const autoCreateLabel = createFieldLabel(autoCreateField, "Create missing folders");
 	const autoCreateSelect = autoCreateField.createEl("select", { cls: "rule_input" });
-	autoCreateSelect.createEl("option", { text: "(use global default)", value: "" });
-	autoCreateSelect.createEl("option", { text: "On - create the folder if it's missing", value: "on" });
-	autoCreateSelect.createEl("option", { text: "Off - skip the move if it's missing", value: "off" });
+	linkLabel(autoCreateLabel, autoCreateSelect);
+	autoCreateSelect.createEl("option", { text: "Default (from Advanced)", value: "" });
+	autoCreateSelect.createEl("option", { text: "Yes - create the folder", value: "on" });
+	autoCreateSelect.createEl("option", { text: "No - skip the move", value: "off" });
 	autoCreateSelect.value = rule.autoCreateFolders == null ? "" : rule.autoCreateFolders ? "on" : "off";
 	autoCreateSelect.onchange = (e) => {
 		const value = (e.target as HTMLSelectElement).value;
@@ -49,12 +52,13 @@ export function renderAdvancedRuleOptions(
 	};
 
 	const templateField = container.createDiv({ cls: "amr-field amr-field-advanced" });
-	templateField.createEl("label", { text: "Folder-note template (new folders only)", cls: "amr-field-label" });
+	const templateLabel = createFieldLabel(templateField, "Folder-note template (used when this rule creates a folder)");
 	const templateInput = templateField.createEl("input", {
 		value: rule.templatePath ?? "",
 		cls: "rule_input",
 		attr: { placeholder: templatesFolder ? `${templatesFolder}/Course Overview.md` : "Templates/Course Overview.md" },
 	});
+	linkLabel(templateLabel, templateInput);
 	templateInput.addEventListener("change", (e) => {
 		rule.templatePath = (e.target as HTMLInputElement).value || undefined;
 		onChange();

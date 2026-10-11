@@ -3,6 +3,7 @@ import type { Rule } from "Models/Rule";
 import type AutoMoverPlugin from "main";
 import { setIcon, setTooltip } from "obsidian";
 import { attachTagSuggest } from "Utils/TagSuggest";
+import { createFieldLabel, linkLabel } from "./a11y";
 import {
 	buildPreviewContext,
 	describeResolution,
@@ -27,24 +28,29 @@ export function renderGlobalPreview(
 	plugin: AutoMoverPlugin,
 	cardRegistry: Map<Rule | ExclusionRule, HTMLElement>,
 ): GlobalPreviewHandle {
-	const box = containerEl.createDiv({ cls: "amr-preview amr-preview-global" });
-	const label = box.createEl("label", { text: "Try it - test a note against every rule", cls: "amr-preview-label" });
-	setTooltip(label, "Checked in the same order as real moves: exclusions first, then rules top to bottom.");
+	const box = containerEl.createDiv({ cls: "amr-preview amr-preview-global", attr: { role: "group", "aria-label": "Test a note" } });
+	box.createEl("p", {
+		cls: "amr-section-desc",
+		text: "Enter a sample file name, tags or frontmatter. The matching exclusion or rule is marked above, in the same order real moves use. Nothing is moved.",
+	});
 
 	const row = box.createDiv({ cls: "amr-preview-row" });
 
 	const fileNameField = row.createDiv({ cls: "amr-field" });
-	fileNameField.createEl("label", { text: "File name (or path, for exclusions)", cls: "amr-field-label" });
+	const fileNameLabel = createFieldLabel(fileNameField, "File name or path");
 	const fileNameInput = fileNameField.createEl("input", {
 		cls: "rule_input",
-		attr: { placeholder: "e.g. Meeting notes.md" },
+		attr: { placeholder: "e.g. Meeting notes.md or Archive/Old.md" },
 	});
+	linkLabel(fileNameLabel, fileNameInput);
 
 	// A row per tag, same shape as the frontmatter fields below - lets a note's tags be
 	// entered (and autocompleted) one at a time instead of packed into one comma/space
 	// separated string, matching how a rule's own tag conditions can list several.
 	const tagsField = row.createDiv({ cls: "amr-field" });
-	tagsField.createEl("label", { text: "Tags", cls: "amr-field-label" });
+	tagsField.setAttribute("role", "group");
+	tagsField.setAttribute("aria-label", "Tags");
+	tagsField.createEl("span", { text: "Tags", cls: "amr-field-label" });
 	const tagsList = tagsField.createDiv({ cls: "rule_tag_list" });
 	const previewTags: string[] = [""];
 
@@ -53,16 +59,29 @@ export function renderGlobalPreview(
 	// column flex container - that's what was causing the large dead space at the
 	// bottom of this preview box.
 	const frontmatterField = box.createDiv({ cls: "amr-preview-frontmatter" });
-	frontmatterField.createEl("label", { text: "Frontmatter fields", cls: "amr-field-label" });
+	frontmatterField.setAttribute("role", "group");
+	frontmatterField.setAttribute("aria-label", "Frontmatter fields");
+	frontmatterField.createEl("span", { text: "Frontmatter fields", cls: "amr-field-label" });
 	const frontmatterList = frontmatterField.createDiv({ cls: "rule_tag_list" });
 	const frontmatterFields: PreviewFrontmatterField[] = [{ field: "", value: "" }];
 
-	const resultEl = box.createDiv({ cls: "amr-preview-result" });
+	const resultEl = box.createDiv({ cls: "amr-preview-result", attr: { role: "status", "aria-live": "polite" } });
 	const idleText = "Fill in a file name, tags, or a frontmatter field above to see which rule would match.";
 	resultEl.setText(idleText);
 
+	// Each card also gets a text badge, so a match isn't shown by border colour alone.
+	const setBadge = (card: HTMLElement | undefined, cls: "is-preview-match" | "is-preview-shadowed", text: string) => {
+		if (!card) return;
+		card.classList.add(cls);
+		const badge = card.querySelector(".amr-card-header > .amr-card-badge");
+		if (badge) badge.textContent = text;
+	};
 	const clearHighlights = () => {
-		for (const el of cardRegistry.values()) el.classList.remove("is-preview-match", "is-preview-shadowed");
+		for (const el of cardRegistry.values()) {
+			el.classList.remove("is-preview-match", "is-preview-shadowed");
+			const badge = el.querySelector(".amr-card-header > .amr-card-badge");
+			if (badge) badge.textContent = "";
+		}
 	};
 
 	const update = () => {
@@ -91,25 +110,25 @@ export function renderGlobalPreview(
 		}
 
 		if ("excluded" in result) {
-			cardRegistry.get(result.excluded.exclusion)?.classList.add("is-preview-match");
+			setBadge(cardRegistry.get(result.excluded.exclusion), "is-preview-match", "✓ Excludes the test note");
 			resultEl.className = "amr-preview-result is-nomatch";
 			resultEl.setText(`Excluded by exclusion #${result.excluded.index + 1} - this note would never be moved.`);
 			return;
 		}
 
 		for (const rule of result.rule.chain) {
-			cardRegistry.get(rule)?.classList.add("is-preview-match");
+			setBadge(cardRegistry.get(rule), "is-preview-match", "✓ Matches the test note");
 		}
 		resultEl.className = "amr-preview-result is-match";
 		resultEl.empty();
 		const chainNote = result.rule.chain.length > 1 ? ` via ${result.rule.chain.length} nested rules` : "";
 		resultEl.createDiv({
-			text: `Matches${chainNote} → ${describeResolution(result.rule.resolution, result.rule.autoCreateFolders)}`,
+			text: `Rule #${result.rule.index + 1} matches${chainNote} → ${describeResolution(result.rule.resolution, result.rule.autoCreateFolders)}`,
 		});
 
 		if (result.rule.shadowed.length > 0) {
 			for (const shadow of result.rule.shadowed) {
-				cardRegistry.get(shadow.rule)?.classList.add("is-preview-shadowed");
+				setBadge(cardRegistry.get(shadow.rule), "is-preview-shadowed", "! Also matches, but never runs");
 			}
 			const shadowedLabels = result.rule.shadowed.map((s) => `#${s.index + 1}`).join(", ");
 			resultEl.createDiv({
@@ -125,7 +144,7 @@ export function renderGlobalPreview(
 		tagsList.empty();
 		previewTags.forEach((tag, idx) => {
 			const rowEl = tagsList.createDiv({ cls: "rule_tag_row" });
-			const tagInput = rowEl.createEl("input", { cls: "rule_input", value: tag, attr: { placeholder: "e.g. #meeting" } });
+			const tagInput = rowEl.createEl("input", { cls: "rule_input", value: tag, attr: { placeholder: "e.g. #meeting", "aria-label": `Test tag ${idx + 1}` } });
 			tagInput.addEventListener("input", () => {
 				previewTags[idx] = tagInput.value;
 				update();
@@ -136,7 +155,7 @@ export function renderGlobalPreview(
 				update();
 			});
 			if (previewTags.length > 1) {
-				const removeButton = rowEl.createEl("button", { cls: "amr-icon-button amr-icon-button-danger" });
+				const removeButton = rowEl.createEl("button", { cls: "amr-icon-button amr-icon-button-danger", attr: { type: "button" } });
 				setIcon(removeButton, "x");
 				setTooltip(removeButton, "Remove this tag");
 				removeButton.addEventListener("click", () => {
@@ -146,7 +165,7 @@ export function renderGlobalPreview(
 				});
 			}
 		});
-		const addButton = tagsList.createEl("button", { cls: "amr-add-tag-button", text: "+ tag" });
+		const addButton = tagsList.createEl("button", { cls: "amr-add-tag-button", text: "+ Add tag", attr: { type: "button" } });
 		addButton.addEventListener("click", () => {
 			previewTags.push("");
 			renderTagsRows();
@@ -161,12 +180,12 @@ export function renderGlobalPreview(
 			const fieldInput = rowEl.createEl("input", {
 				cls: "rule_input",
 				value: pair.field,
-				attr: { placeholder: "Field (e.g. Project)" },
+				attr: { placeholder: "Field (e.g. Project)", "aria-label": `Test frontmatter field ${idx + 1} name` },
 			});
 			const valueInput = rowEl.createEl("input", {
 				cls: "rule_input",
 				value: pair.value,
-				attr: { placeholder: "Value (e.g. Website Redesign)" },
+				attr: { placeholder: "Value (e.g. Website Redesign)", "aria-label": `Test frontmatter field ${idx + 1} value` },
 			});
 			fieldInput.addEventListener("input", () => {
 				pair.field = fieldInput.value;
@@ -177,7 +196,7 @@ export function renderGlobalPreview(
 				update();
 			});
 			if (frontmatterFields.length > 1) {
-				const removeButton = rowEl.createEl("button", { cls: "amr-icon-button amr-icon-button-danger" });
+				const removeButton = rowEl.createEl("button", { cls: "amr-icon-button amr-icon-button-danger", attr: { type: "button" } });
 				setIcon(removeButton, "x");
 				setTooltip(removeButton, "Remove this frontmatter field");
 				removeButton.addEventListener("click", () => {
@@ -187,7 +206,7 @@ export function renderGlobalPreview(
 				});
 			}
 		});
-		const addButton = frontmatterList.createEl("button", { cls: "amr-add-tag-button", text: "+ frontmatter field" });
+		const addButton = frontmatterList.createEl("button", { cls: "amr-add-tag-button", text: "+ Add field", attr: { type: "button" } });
 		addButton.addEventListener("click", () => {
 			frontmatterFields.push({ field: "", value: "" });
 			renderFrontmatterRows();

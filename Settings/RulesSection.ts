@@ -18,18 +18,18 @@ export function renderRulesSection(containerEl: HTMLElement, plugin: AutoMoverPl
 		heading.setName(`Rules (${total}${disabled > 0 ? `, ${disabled} disabled` : ""})`);
 	};
 	updateCount();
-	const collapseAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Collapse all" });
-	const expandAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Expand all" });
+	const collapseAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Collapse all", attr: { type: "button", "aria-label": "Collapse all rules" } });
+	const expandAllButton = sectionHeader.createEl("button", { cls: "amr-collapse-all-button", text: "Expand all", attr: { type: "button", "aria-label": "Expand all rules" } });
 	collapseAllButton.addEventListener("click", () => setAllCardsCollapsed(list, true));
 	expandAllButton.addEventListener("click", () => setAllCardsCollapsed(list, false));
 
 	section.createEl("p", {
 		cls: "amr-section-desc",
-		text: "Move a note when it matches a file name, a tag, or a frontmatter field. The first matching rule (top to bottom) wins. Give a rule sub-rules to route into a subfolder only when an extra condition also holds - e.g. a frontmatter rule for a project, with a tag sub-rule that sends \"meeting\"-tagged notes into that project's Meetings folder.",
+		text: "Each rule moves matching files to a folder. Rules are tried from top to bottom, and the first match wins. Add sub-rules to send some of those notes into a subfolder, e.g. a project rule with a #meeting sub-rule that sends meeting notes to the project's Meetings folder.",
 	});
 
 	function createAddButton(): HTMLButtonElement {
-		const button = section.createEl("button", { cls: "amr-add-button" });
+		const button = section.createEl("button", { cls: "amr-add-button", attr: { type: "button" } });
 		setIcon(button.createSpan(), "plus");
 		button.createSpan({ text: "Add rule" });
 		return button;

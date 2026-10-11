@@ -23,6 +23,24 @@
   border-top: 1px solid var(--background-modifier-border);
 }
 
+.amr-intro {
+  margin-bottom: 0.5em;
+}
+
+/* Keyboard focus ------------------------------------------------------------
+   Every custom control gets a visible ring for keyboard users (not for mouse clicks). */
+.amr-settings button:focus-visible,
+.amr-settings summary:focus-visible,
+.amr-card-name-input:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.amr-settings .rule_input:focus-visible {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+
 .amr-section-details summary.setting-item-heading {
   padding: 0.4em 0;
   cursor: pointer;
@@ -133,14 +151,6 @@
   border: 1px solid var(--background-modifier-border);
 }
 
-.amr-preview-label {
-  font-size: 0.8em;
-  font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
 .amr-preview-result {
   font-family: var(--font-monospace);
   font-size: 0.85em;
@@ -236,15 +246,13 @@
   gap: 0.5em;
 }
 
-.amr-drag-handle {
-  display: inline-flex;
-  align-items: center;
+.amr-icon-button.amr-drag-handle {
   flex-shrink: 0;
   color: var(--text-faint);
   cursor: grab;
 }
 
-.amr-drag-handle:active {
+.amr-icon-button.amr-drag-handle:active {
   cursor: grabbing;
 }
 
@@ -252,6 +260,32 @@
   font-size: 0.8em;
   font-weight: 600;
   color: var(--text-faint);
+}
+
+/* A text label for the disabled state, so it isn't shown by dimming alone. */
+.amr-card.is-disabled > .amr-card-header > .amr-card-index::after {
+  content: " · off";
+  font-weight: normal;
+}
+
+/* Filled by "Test a note" with "✓ Matches..." / "! Also matches..." - text next to the
+   coloured border, so the result doesn't depend on telling green from red. */
+.amr-card-badge {
+  font-size: 0.75em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.amr-card-badge:empty {
+  display: none;
+}
+
+.amr-card.is-preview-match > .amr-card-header > .amr-card-badge {
+  color: var(--text-success, var(--color-green));
+}
+
+.amr-card.is-preview-shadowed > .amr-card-header > .amr-card-badge {
+  color: var(--text-error, var(--color-red));
 }
 
 .amr-card-name-input {
@@ -444,9 +478,15 @@ select.amr-mode-select {
 
 /* "Use simple builder instead" / "Type regex instead" - a manual escape hatch between
    the two field modes, alongside the automatic regex-syntax detection. */
-.amr-mode-link {
+.amr-settings button.amr-mode-link {
   display: inline-block;
+  align-self: flex-start;
+  height: auto;
   margin-top: 0.15em;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
   font-size: 0.75em;
   color: var(--text-accent);
   cursor: pointer;
@@ -462,7 +502,9 @@ select.amr-mode-select {
   color: var(--text-warning, var(--color-orange));
 }
 
-.amr-card.is-invalid > .amr-invalid-msg {
+/* The message lives in the card body - the old "> .amr-invalid-msg" selector never
+   matched, so an incomplete rule was flagged by its orange border alone. */
+.amr-card.is-invalid > .amr-card-body > .amr-invalid-msg {
   display: block;
 }
 
@@ -561,18 +603,20 @@ select.amr-mode-select {
   text-align: center;
 }
 
-/* Details/summary marker --------------------------------------------------------- */
+/* Details/summary marker ---------------------------------------------------------
+   Scoped to this settings tab: the old bare "summary" rules restyled every <details>
+   in Obsidian (callouts in notes, other plugins' settings). */
 
-summary {
+.amr-settings summary {
   list-style: none;
   -webkit-appearance: none;
 }
 
-summary::-webkit-details-marker {
+.amr-settings summary::-webkit-details-marker {
   display: none;
 }
 
-summary::before {
+.amr-settings summary::before {
   content: "▶";
   margin-right: 10px;
   display: inline-block;
@@ -581,7 +625,7 @@ summary::before {
   min-width: 12px;
 }
 
-details[open] > summary::before {
+.amr-settings details[open] > summary::before {
   transform: rotate(90deg);
 }
 
@@ -609,4 +653,11 @@ details[open] > summary::before {
 
 .amr-tutorial-list code {
   font-size: 0.95em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amr-card,
+  .amr-settings summary::before {
+    transition: none;
+  }
 }

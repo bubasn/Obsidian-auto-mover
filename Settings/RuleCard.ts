@@ -4,6 +4,7 @@ import { attachFolderSuggest } from "Utils/FolderSuggest";
 import { describeRuleTree } from "Utils/RuleSummaryUtil";
 import { Notice, setIcon, setTooltip, type App, TFolder } from "obsidian";
 import { renderAdvancedRuleOptions } from "./AdvancedRuleOptions";
+import { createFieldLabel, createLinkButton, linkLabel } from "./a11y";
 import { renderMatchTypeSelect, renderMatcherValueFields } from "./MatcherFields";
 
 /** How long a delete button stays in its "click again to confirm" state before reverting on its own. */
@@ -25,11 +26,16 @@ function isRuleIncomplete(rule: Rule): boolean {
 	return isMatcherIncomplete(rule) || rule.folder === "";
 }
 
+/** The direct-child cards of a list (not the cards of sub-rules nested inside them). */
+function childCards(listEl: HTMLElement): AmrCardEl[] {
+	return Array.from(listEl.children).filter((el): el is AmrCardEl => el.classList.contains("amr-card")) as AmrCardEl[];
+}
+
 /** Re-labels "#1", "#2", ... on the direct-child rule cards of `listEl` - called after any add/duplicate/delete so order still reads correctly without rebuilding any card. */
 export function renumberCardList(listEl: HTMLElement): void {
-	const indexEls = listEl.querySelectorAll(":scope > .amr-card > .amr-card-header > .amr-card-index");
-	indexEls.forEach((el, i) => {
-		el.textContent = `#${i + 1}`;
+	childCards(listEl).forEach((card, i) => {
+		const indexEl = card.querySelector(".amr-card-header > .amr-card-index");
+		if (indexEl) indexEl.textContent = `#${i + 1}`;
 	});
 }
 
@@ -40,8 +46,7 @@ export function renumberCardList(listEl: HTMLElement): void {
  * all" buttons.
  */
 export function setAllCardsCollapsed(listEl: HTMLElement, collapsed: boolean): void {
-	const cards = listEl.querySelectorAll(":scope > .amr-card");
-	cards.forEach((card) => (card as AmrCardEl).amrSetCollapsed?.(collapsed));
+	childCards(listEl).forEach((card) => card.amrSetCollapsed?.(collapsed));
 }
 
 /** A rule/exclusion card element also carries a direct hook to change its own collapsed state - used by "Collapse all"/"Expand all" without needing a separate registry - and, once draggable, the item it represents, so a drop handler can read the new order straight back off the DOM. */
@@ -62,7 +67,7 @@ function enableListReordering(listEl: HTMLElement): void {
 	el.amrReorderEnabled = true;
 
 	const closestCardAfter = (y: number): AmrCardEl | null => {
-		const cards = Array.from(listEl.querySelectorAll(":scope > .amr-card:not(.amr-dragging)")) as AmrCardEl[];
+		const cards = childCards(listEl).filter((card) => !card.classList.contains("amr-dragging"));
 		let best: { offset: number; card: AmrCardEl | null } = { offset: Number.NEGATIVE_INFINITY, card: null };
 		for (const card of cards) {
 			const box = card.getBoundingClientRect();
@@ -73,7 +78,7 @@ function enableListReordering(listEl: HTMLElement): void {
 	};
 
 	listEl.addEventListener("dragover", (e) => {
-		const dragging = listEl.querySelector(":scope > .amr-card.amr-dragging");
+		const dragging = childCards(listEl).find((card) => card.classList.contains("amr-dragging"));
 		if (!dragging) return;
 		e.preventDefault();
 		const after = closestCardAfter(e.clientY);
@@ -85,14 +90,37 @@ function enableListReordering(listEl: HTMLElement): void {
 /**
  * Makes `card` reorderable within `listEl` by dragging `handle` - only the handle
  * initiates the native HTML5 drag (via `draggable` toggled on mousedown/mouseup), so
- * clicking or selecting text anywhere else in the card behaves normally. On drop, the
- * new DOM order is read back into `siblings` (the same array the card was rendered
- * from - `settings.rules`, `settings.exclusionRules`, or some ancestor's `subRules`),
- * and `onReorder` persists it.
+ * clicking or selecting text anywhere else in the card behaves normally. The handle is
+ * also a button: with it focused, the Up/Down arrow keys move the card one place. After
+ * either, the new DOM order is read back into `siblings` (the same array the card was
+ * rendered from - `settings.rules`, `settings.exclusionRules`, or some ancestor's
+ * `subRules`), and `onReorder` persists it.
  */
 export function attachDragHandle<T>(card: AmrCardEl, handle: HTMLElement, listEl: HTMLElement, item: T, siblings: T[], onReorder: () => void): void {
 	enableListReordering(listEl);
 	card.amrItem = item;
+
+	const commitOrder = () => {
+		const newOrder: T[] = [];
+		for (const el of childCards(listEl)) {
+			const it = el.amrItem as T | undefined;
+			if (it !== undefined) newOrder.push(it);
+		}
+		siblings.splice(0, siblings.length, ...newOrder);
+		renumberCardList(listEl);
+		onReorder();
+	};
+
+	handle.addEventListener("keydown", (e) => {
+		if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+		e.preventDefault();
+		const neighbour = e.key === "ArrowUp" ? card.previousElementSibling : card.nextElementSibling;
+		if (!neighbour?.classList.contains("amr-card")) return;
+		if (e.key === "ArrowUp") listEl.insertBefore(card, neighbour);
+		else listEl.insertBefore(neighbour, card);
+		commitOrder();
+		handle.focus();
+	});
 
 	const startDrag = () => card.setAttribute("draggable", "true");
 	const stopDrag = () => card.removeAttribute("draggable");
@@ -107,14 +135,7 @@ export function attachDragHandle<T>(card: AmrCardEl, handle: HTMLElement, listEl
 	card.addEventListener("dragend", () => {
 		card.classList.remove("amr-dragging");
 		stopDrag();
-		const newOrder: T[] = [];
-		listEl.querySelectorAll(":scope > .amr-card").forEach((el) => {
-			const it = (el as AmrCardEl).amrItem as T | undefined;
-			if (it !== undefined) newOrder.push(it);
-		});
-		siblings.splice(0, siblings.length, ...newOrder);
-		renumberCardList(listEl);
-		onReorder();
+		commitOrder();
 	});
 }
 
@@ -124,6 +145,49 @@ export function attachDragHandle<T>(card: AmrCardEl, handle: HTMLElement, listEl
  * stray click on the wrong card would otherwise discard all of it with no warning.
  * Reverts back to a plain delete icon on its own if the second click doesn't come.
  */
+/**
+ * The shared card header: drag handle (also arrow-key reorder), collapse toggle, "#n"
+ * index, optional name, and a badge the "Try it" box fills with text, so a match isn't
+ * shown by border colour alone. Returns the elements the caller wires up.
+ */
+export function renderCardHeader(card: HTMLElement, kind: "rule" | "exclusion"): {
+	header: HTMLElement;
+	dragHandle: HTMLButtonElement;
+	collapseToggle: HTMLButtonElement;
+	nameInput: HTMLInputElement;
+	actions: HTMLElement;
+} {
+	const header = card.createDiv({ cls: "amr-card-header" });
+	const dragHandle = header.createEl("button", { cls: "amr-icon-button amr-drag-handle", attr: { type: "button" } });
+	setIcon(dragHandle, "grip-vertical");
+	setTooltip(dragHandle, `Drag, or press Up/Down, to reorder this ${kind}`);
+	const collapseToggle = header.createEl("button", { cls: "amr-icon-button amr-collapse-toggle", attr: { type: "button" } });
+	header.createSpan({ cls: "amr-card-index" });
+	const nameInput = header.createEl("input", {
+		cls: "amr-card-name-input",
+		attr: { placeholder: `Name this ${kind} (optional)`, "aria-label": `${kind === "rule" ? "Rule" : "Exclusion"} name` },
+	});
+	header.createSpan({ cls: "amr-card-badge", attr: { "aria-live": "polite" } });
+	const actions = header.createDiv({ cls: "amr-card-actions" });
+	return { header, dragHandle, collapseToggle, nameInput, actions };
+}
+
+/** Collapse toggle icon, tooltip and aria-expanded for the current state. */
+export function refreshCollapseToggle(button: HTMLButtonElement, collapsed: boolean, kind: "rule" | "exclusion"): void {
+	setIcon(button, collapsed ? "chevron-right" : "chevron-down");
+	setTooltip(button, `${collapsed ? "Expand" : "Collapse"} this ${kind}`);
+	button.setAttribute("aria-expanded", String(!collapsed));
+}
+
+/** Enable/disable toggle: icon, tooltip, aria-pressed and the card's "is-disabled" state (which also shows an "off" label, not only the dimming). */
+export function refreshEnabledToggle(button: HTMLButtonElement, card: HTMLElement, isEnabled: boolean, kind: "rule" | "exclusion"): void {
+	setIcon(button, isEnabled ? "eye" : "eye-off");
+	setTooltip(button, isEnabled ? `Enabled - click to turn this ${kind} off` : `Off - click to turn this ${kind} on`);
+	button.setAttribute("aria-pressed", String(isEnabled));
+	button.classList.toggle("amr-icon-button-off", !isEnabled);
+	card.classList.toggle("is-disabled", !isEnabled);
+}
+
 export function attachConfirmDelete(button: HTMLButtonElement, defaultTooltip: string, onConfirmed: () => void): void {
 	let timeoutId: ReturnType<typeof setTimeout> | null = null;
 	const reset = () => {
@@ -183,10 +247,6 @@ function joinFolderSubpath(base: string): string {
 	return trimmed === "" ? "$1" : `${trimmed}/$1`;
 }
 
-function renderModeSwitchLink(container: HTMLElement, text: string, onSwitch: () => void): void {
-	const link = container.createEl("span", { cls: "amr-mode-link", text });
-	link.addEventListener("click", onSwitch);
-}
 
 /**
  * Renders the "Move to folder" field: the base-folder + "route into a subfolder"
@@ -200,12 +260,9 @@ function renderModeSwitchLink(container: HTMLElement, text: string, onSwitch: ()
  */
 function renderFolderField(container: HTMLElement, rule: Rule, ctx: RuleCardContext, onFieldChange: () => void, rerender: () => void): () => void {
 	container.empty();
-	container.createEl("label", {
-		text: rule.folderBuilder ? "Move to folder" : "Move to folder (can contain $1, $2, ...)",
-		cls: "amr-field-label",
-	});
+	const label = createFieldLabel(container, rule.folderBuilder ? "Move to folder" : "Move to folder (can contain $1, $2, ...)");
 
-	const statusEl = container.createDiv({ cls: "amr-field-hint" });
+	const statusEl = container.createDiv({ cls: "amr-field-hint", attr: { "aria-live": "polite" } });
 	statusEl.hidden = true;
 
 	const updateStatus = () => {
@@ -244,8 +301,9 @@ function renderFolderField(container: HTMLElement, rule: Rule, ctx: RuleCardCont
 		const baseInput = row.createEl("input", {
 			value: builder.base,
 			cls: "rule_input",
-			attr: { placeholder: "e.g. 50 - Projects/Uppsala Universitet" },
+			attr: { placeholder: "e.g. Projects/Courses" },
 		});
+		linkLabel(label, baseInput);
 		const subfolderLabel = row.createEl("label", { cls: "amr-checkbox-label" });
 		const subfolderCheckbox = subfolderLabel.createEl("input", { type: "checkbox" });
 		subfolderCheckbox.checked = builder.subfolder;
@@ -272,7 +330,7 @@ function renderFolderField(container: HTMLElement, rule: Rule, ctx: RuleCardCont
 			baseInput.value = path;
 			commit();
 		});
-		renderModeSwitchLink(container, "Type the folder (and $1/$2) directly instead", () => {
+		createLinkButton(container, "Type the folder (and $1/$2) directly instead", () => {
 			rule.folderBuilder = undefined;
 			rerender();
 		});
@@ -282,6 +340,7 @@ function renderFolderField(container: HTMLElement, rule: Rule, ctx: RuleCardCont
 			cls: "rule_input",
 			attr: { placeholder: "e.g. Scrolls/$1" },
 		});
+		linkLabel(label, folderInput);
 		folderInput.addEventListener("change", (e) => {
 			rule.folder = (e.target as HTMLInputElement).value;
 			onFieldChange();
@@ -290,7 +349,7 @@ function renderFolderField(container: HTMLElement, rule: Rule, ctx: RuleCardCont
 			rule.folder = path;
 			onFieldChange();
 		});
-		renderModeSwitchLink(container, "Use simple builder instead", () => {
+		createLinkButton(container, "Use simple builder instead", () => {
 			rule.folderBuilder = { base: "", subfolder: false };
 			rule.folder = "";
 			onFieldChange();
@@ -328,50 +387,27 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 		ctx.onChange();
 	};
 
-	const header = card.createDiv({ cls: "amr-card-header" });
-
-	const dragHandle = header.createSpan({ cls: "amr-drag-handle" });
-	setIcon(dragHandle, "grip-vertical");
-	setTooltip(dragHandle, "Drag to reorder");
+	const { dragHandle, collapseToggle, nameInput, actions } = renderCardHeader(card, "rule");
 	attachDragHandle(card, dragHandle, listEl, rule, siblings, ctx.onChange);
-
-	const collapseToggle = header.createEl("button", { cls: "amr-icon-button amr-collapse-toggle" });
-	setTooltip(collapseToggle, "Collapse/expand this rule");
-
-	header.createSpan({ cls: "amr-card-index" });
-
-	const nameInput = header.createEl("input", {
-		cls: "amr-card-name-input",
-		value: rule.name,
-		attr: { placeholder: "Name this rule (optional)" },
-	});
+	nameInput.value = rule.name;
 	nameInput.addEventListener("change", () => {
 		rule.name = nameInput.value;
 		ctx.onChange();
 	});
 
-	const actions = header.createDiv({ cls: "amr-card-actions" });
-
-	const enabledToggle = actions.createEl("button", { cls: "amr-icon-button" });
-	const refreshEnabledToggle = () => {
-		const isEnabled = rule.enabled !== false;
-		setIcon(enabledToggle, isEnabled ? "eye" : "eye-off");
-		setTooltip(enabledToggle, isEnabled ? "Enabled - click to disable" : "Disabled - click to enable");
-		enabledToggle.classList.toggle("amr-icon-button-off", !isEnabled);
-		card.classList.toggle("is-disabled", !isEnabled);
-	};
-	refreshEnabledToggle();
+	const enabledToggle = actions.createEl("button", { cls: "amr-icon-button", attr: { type: "button" } });
+	refreshEnabledToggle(enabledToggle, card, rule.enabled !== false, "rule");
 	enabledToggle.addEventListener("click", () => {
 		rule.enabled = rule.enabled === false;
-		refreshEnabledToggle();
+		refreshEnabledToggle(enabledToggle, card, rule.enabled !== false, "rule");
 		ctx.onChange();
 	});
 
-	const advancedButton = actions.createEl("button", { cls: "amr-icon-button" });
+	const advancedButton = actions.createEl("button", { cls: "amr-icon-button", attr: { type: "button", "aria-expanded": "false" } });
 	setIcon(advancedButton, "settings-2");
-	setTooltip(advancedButton, "Match strategy & folder-note template");
+	setTooltip(advancedButton, "More options: folder matching, folder creation, folder-note template");
 
-	const duplicateButton = actions.createEl("button", { cls: "amr-icon-button" });
+	const duplicateButton = actions.createEl("button", { cls: "amr-icon-button", attr: { type: "button" } });
 	setIcon(duplicateButton, "copy-plus");
 	setTooltip(duplicateButton, "Duplicate rule");
 	duplicateButton.addEventListener("click", () => {
@@ -383,8 +419,8 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 		ctx.onChange();
 	});
 
-	const deleteButton = actions.createEl("button", { cls: "amr-icon-button amr-icon-button-danger" });
-	attachConfirmDelete(deleteButton, "Delete rule", () => {
+	const deleteButton = actions.createEl("button", { cls: "amr-icon-button amr-icon-button-danger", attr: { type: "button" } });
+	attachConfirmDelete(deleteButton, "Delete rule (click twice)", () => {
 		const idx = siblings.indexOf(rule);
 		if (idx !== -1) siblings.splice(idx, 1);
 		ctx.unregisterCard(rule);
@@ -424,7 +460,7 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 		rule.cardCollapsed = collapsed;
 		body.hidden = collapsed;
 		summary.hidden = !collapsed;
-		setIcon(collapseToggle, collapsed ? "chevron-right" : "chevron-down");
+		refreshCollapseToggle(collapseToggle, collapsed, "rule");
 		if (collapsed) renderSummary();
 	};
 	card.amrSetCollapsed = (collapsed: boolean) => {
@@ -464,20 +500,24 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 	const invalidMsg = body.createDiv({ cls: "amr-invalid-msg" });
 	invalidMsg.setText("Needs a complete match condition and a destination folder to take effect.");
 
-	const advancedRow = body.createDiv({ cls: "amr-advanced" });
+	const advancedRow = body.createDiv({ cls: "amr-advanced", attr: { role: "group", "aria-label": "More options" } });
 	advancedRow.hidden = true;
 	advancedButton.addEventListener("click", () => {
 		advancedRow.hidden = !advancedRow.hidden;
+		advancedButton.setAttribute("aria-expanded", String(!advancedRow.hidden));
+		// A collapsed card hides its body, options included - opening the options opens the card.
+		if (!advancedRow.hidden && rule.cardCollapsed) card.amrSetCollapsed?.(false);
 	});
 	renderAdvancedRuleOptions(advancedRow, ctx.app, rule, onFieldChange, ctx.templatesFolder);
 
 	const subSection = body.createDiv({ cls: "amr-subrules" });
-	const subToggle = subSection.createEl("button", { cls: "amr-subrules-toggle" });
+	const subToggle = subSection.createEl("button", { cls: "amr-subrules-toggle", attr: { type: "button" } });
 	const subToggleLabel = subToggle.createSpan();
 	const setSubToggleLabel = () => {
 		const count = rule.subRules.length;
 		const chevron = count > 0 ? (rule.collapsed ? "▶" : "▼") : "+";
 		subToggleLabel.setText(`${chevron} Sub-rule${count === 1 ? "" : "s"} (${count})`);
+		subToggle.setAttribute("aria-expanded", String(count > 0 && !rule.collapsed));
 	};
 	setSubToggleLabel();
 	setTooltip(
@@ -494,7 +534,7 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 	}
 	renumberCardList(subList);
 
-	const addSubRuleButton = subBody.createEl("button", { cls: "amr-add-button amr-add-button-small" });
+	const addSubRuleButton = subBody.createEl("button", { cls: "amr-add-button amr-add-button-small", attr: { type: "button" } });
 	setIcon(addSubRuleButton.createSpan(), "plus");
 	addSubRuleButton.createSpan({ text: "Add sub-rule" });
 	addSubRuleButton.addEventListener("click", () => {
