@@ -257,8 +257,59 @@ export class Plugin {
 	registerEvent(_ref: unknown): void {}
 }
 
-// Minimal UI stubs - sufficient to construct Settings/SettingsTab.ts if ever imported
-// by a test, though logic tests generally exercise Models/Utils/main.ts directly.
+// UI stubs. The logic tests never touch these. test/SettingsTab.test.ts runs under
+// happy-dom, where installDomHelpers() adds Obsidian's HTMLElement helpers
+// (createEl/createDiv/empty/setText/...) so the real settings tab can be rendered.
+type DomInfo = string | { cls?: string | string[]; text?: string; attr?: Record<string, string>; value?: string; type?: string };
+
+function applyInfo(el: HTMLElement, info?: DomInfo): void {
+	if (info == null) return;
+	if (typeof info === "string") {
+		el.className = info;
+		return;
+	}
+	if (info.cls) el.className = Array.isArray(info.cls) ? info.cls.join(" ") : info.cls;
+	if (info.text != null) el.textContent = info.text;
+	for (const [k, v] of Object.entries(info.attr ?? {})) el.setAttribute(k, v);
+	if (info.value != null) (el as HTMLInputElement).value = info.value;
+	if (info.type != null) (el as HTMLInputElement).type = info.type;
+}
+
+export function installDomHelpers(): void {
+	if (typeof HTMLElement === "undefined") return;
+	const proto = HTMLElement.prototype as any;
+	if (proto.createEl) return;
+	proto.createEl = function (tag: string, info?: DomInfo) {
+		const el = document.createElement(tag);
+		applyInfo(el, info);
+		this.appendChild(el);
+		return el;
+	};
+	proto.createDiv = function (info?: DomInfo) {
+		return this.createEl("div", info);
+	};
+	proto.createSpan = function (info?: DomInfo) {
+		return this.createEl("span", info);
+	};
+	proto.empty = function () {
+		while (this.firstChild) this.removeChild(this.firstChild);
+	};
+	proto.setText = function (text: string) {
+		this.textContent = text;
+	};
+	proto.addClass = function (...cls: string[]) {
+		this.classList.add(...cls);
+	};
+	proto.toggleVisibility = function (visible: boolean) {
+		this.hidden = !visible;
+	};
+	(globalThis as any).createFragment = (cb: (el: HTMLElement) => void) => {
+		const el = document.createElement("div");
+		cb(el);
+		return el;
+	};
+}
+
 export class PluginSettingTab {
 	app: App;
 	containerEl: HTMLElement = typeof document !== "undefined" ? document.createElement("div") : ({} as HTMLElement);
@@ -269,33 +320,96 @@ export class PluginSettingTab {
 }
 
 export class Setting {
-	constructor(_containerEl: unknown) {}
-	setName() {
+	settingEl: HTMLElement;
+	nameEl: HTMLElement;
+	descEl: HTMLElement;
+	controlEl: HTMLElement;
+
+	constructor(containerEl: HTMLElement) {
+		const real = typeof document !== "undefined" && containerEl instanceof HTMLElement;
+		this.settingEl = real ? document.createElement("div") : ({} as HTMLElement);
+		this.nameEl = real ? document.createElement("div") : ({} as HTMLElement);
+		this.descEl = real ? document.createElement("div") : ({} as HTMLElement);
+		this.controlEl = real ? document.createElement("div") : ({} as HTMLElement);
+		if (real) {
+			this.settingEl.className = "setting-item";
+			this.nameEl.className = "setting-item-name";
+			this.descEl.className = "setting-item-description";
+			this.controlEl.className = "setting-item-control";
+			this.settingEl.append(this.nameEl, this.descEl, this.controlEl);
+			containerEl.appendChild(this.settingEl);
+		}
+	}
+	setName(name: string) {
+		this.nameEl.textContent = name;
 		return this;
 	}
-	setDesc() {
+	setDesc(desc: string) {
+		this.descEl.textContent = desc;
 		return this;
 	}
 	setHeading() {
+		this.settingEl.classList?.add("setting-item-heading");
 		return this;
 	}
-	setClass() {
+	setClass(cls: string) {
+		this.settingEl.classList?.add(cls);
 		return this;
+	}
+	private control<T extends HTMLElement>(tag: string): T {
+		const el = (typeof document !== "undefined" ? document.createElement(tag) : {}) as T;
+		this.controlEl.appendChild?.(el);
+		return el;
 	}
 	addButton(cb: (btn: any) => void) {
-		cb({ setButtonText: () => this, onClick: () => this });
+		const buttonEl = this.control<HTMLButtonElement>("button");
+		const api: any = {
+			buttonEl,
+			setButtonText: (t: string) => ((buttonEl.textContent = t), api),
+			setCta: () => api,
+			onClick: (fn: () => void) => (buttonEl.addEventListener?.("click", fn), api),
+		};
+		cb(api);
 		return this;
 	}
 	addToggle(cb: (toggle: any) => void) {
-		cb({ setValue: () => this, onChange: () => this });
+		const toggleEl = this.control<HTMLInputElement>("input");
+		toggleEl.type = "checkbox";
+		const api: any = {
+			toggleEl,
+			setValue: (v: boolean) => ((toggleEl.checked = v), api),
+			onChange: (fn: (v: boolean) => void) => (toggleEl.addEventListener?.("change", () => fn(toggleEl.checked)), api),
+		};
+		cb(api);
 		return this;
 	}
 	addText(cb: (text: any) => void) {
-		cb({ setDisabled: () => this, setValue: () => this, setPlaceholder: () => this, onChange: () => this });
+		const inputEl = this.control<HTMLInputElement>("input");
+		const api: any = {
+			inputEl,
+			setDisabled: (d: boolean) => ((inputEl.disabled = d), api),
+			setValue: (v: string) => ((inputEl.value = v), api),
+			setPlaceholder: (v: string) => ((inputEl.placeholder = v), api),
+			onChange: (fn: (v: string) => void) => (inputEl.addEventListener?.("input", () => fn(inputEl.value)), api),
+		};
+		cb(api);
 		return this;
 	}
 	addDropdown(cb: (dropdown: any) => void) {
-		cb({ addOption: () => this, setValue: () => this, onChange: () => this });
+		const selectEl = this.control<HTMLSelectElement>("select");
+		const api: any = {
+			selectEl,
+			addOption: (value: string, text: string) => {
+				const option = document.createElement("option");
+				option.value = value;
+				option.textContent = text;
+				selectEl.appendChild(option);
+				return api;
+			},
+			setValue: (v: string) => ((selectEl.value = v), api),
+			onChange: (fn: (v: string) => void) => (selectEl.addEventListener?.("change", () => fn(selectEl.value)), api),
+		};
+		cb(api);
 		return this;
 	}
 }
