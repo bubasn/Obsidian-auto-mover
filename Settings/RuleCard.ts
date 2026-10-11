@@ -451,6 +451,7 @@ export function renderRuleCard(listEl: HTMLElement, rule: Rule, siblings: Rule[]
 		fileNamePlaceholder: "e.g. Scroll (\\d+)",
 		fileNameSimplePlaceholder: "e.g. Scroll",
 		onChange: onFieldChange,
+		fileNameTarget: "name" as const,
 	};
 	renderMatcherValueFields(valueFieldsContainer, rule, matcherFieldOptions);
 

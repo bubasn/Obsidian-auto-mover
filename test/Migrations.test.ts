@@ -117,3 +117,41 @@ describe("buildSettings (plugin load path)", () => {
 		expect(settings.rules).not.toBe(DEFAULT_SETTINGS.rules);
 	});
 });
+
+describe("migrateSettings - simple-builder patterns from older versions", () => {
+	it("rebuilds a builder-generated file-name pattern so it no longer captures the extension", () => {
+		const migrated = migrateSettings({
+			schemaVersion: 3,
+			rules: [
+				{ matchType: "fileName", pattern: "^Scroll (.*)$", patternBuilder: { mode: "startsWith", base: "Scroll " }, folder: "Scrolls/$1", subRules: [] },
+				{ matchType: "fileName", pattern: "^Scroll (.*)$", folder: "Raw/$1", subRules: [] },
+			],
+		});
+		expect("Scroll 42.md".match(new RegExp(migrated.rules[0].pattern))?.[1]).toBe("42");
+		expect(migrated.rules[1].pattern).toBe("^Scroll (.*)$");
+	});
+
+	it("leaves a pattern alone when it no longer equals what the builder generated", () => {
+		const migrated = migrateSettings({
+			schemaVersion: 3,
+			rules: [{ matchType: "fileName", pattern: "^Edited$", patternBuilder: { mode: "startsWith", base: "Scroll " }, folder: "X", subRules: [] }],
+		});
+		expect(migrated.rules[0].pattern).toBe("^Edited$");
+	});
+
+	it("rebuilds an exclusion's exact folder pattern so it covers the folder's contents", () => {
+		const migrated = migrateSettings({
+			schemaVersion: 3,
+			exclusionRules: [{ matchType: "fileName", pattern: "^Archive$", patternBuilder: { mode: "exact", base: "Archive" } }],
+		});
+		expect(new RegExp(migrated.exclusionRules[0].pattern).test("Archive/x.md")).toBe(true);
+	});
+
+	it("rebuilds a tag builder pattern whose base was typed without '#'", () => {
+		const migrated = migrateSettings({
+			schemaVersion: 3,
+			rules: [{ matchType: "tag", tags: ["^meeting$"], tagBuilders: [{ mode: "exact", base: "meeting" }], folder: "M", subRules: [] }],
+		});
+		expect(migrated.rules[0].tags).toEqual(["^#meeting$"]);
+	});
+});

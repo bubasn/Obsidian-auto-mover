@@ -192,3 +192,26 @@ describe("hand-edited or partial data.json", () => {
 		expect(settings.rules).toEqual([]);
 	});
 });
+
+describe("simple builder rules end to end", () => {
+	it("Starts with + subfolder routes 'Scroll 42.md' into Scrolls/42, not Scrolls/42.md", async () => {
+		writeFile(vault.dir, "Scroll 42.md", "");
+		caches.set("Scroll 42.md", {});
+		plugin = makePlugin({
+			rules: [{ matchType: "fileName", pattern: "^Scroll (.*)$", patternBuilder: { mode: "startsWith", base: "Scroll " }, folder: "Scrolls/$1", subRules: [] }],
+		});
+		await plugin.goThroughAllFiles();
+		expect(exists(vault.dir, "Scrolls/42/Scroll 42.md")).toBe(true);
+	});
+
+	it("an exclusion built from a picked folder keeps notes in that folder", async () => {
+		writeFile(vault.dir, "Archive/Invoice 1.md", "");
+		caches.set("Archive/Invoice 1.md", {});
+		plugin = makePlugin({
+			rules: [new Rule({ matchType: "fileName", pattern: "^Invoice" }, "Finance")],
+			exclusionRules: [{ matchType: "fileName", pattern: "^Archive$", patternBuilder: { mode: "exact", base: "Archive" } }],
+		});
+		await plugin.goThroughAllFiles();
+		expect(exists(vault.dir, "Archive/Invoice 1.md")).toBe(true);
+	});
+});

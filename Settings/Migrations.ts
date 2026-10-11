@@ -2,6 +2,13 @@ import { Rule } from "Models/Rule";
 import { ExclusionRule } from "Models/ExclusionRule";
 import { MATCH_TYPES } from "Models/MatchType";
 import loggerUtil from "Utils/LoggerUtil";
+import {
+	buildTagPattern,
+	buildTextPattern,
+	legacyBuildTagPattern,
+	legacyBuildTextPattern,
+	type TextPatternTarget,
+} from "Utils/PatternBuilderUtil";
 
 export const CURRENT_SCHEMA_VERSION = 3;
 
@@ -41,12 +48,34 @@ function sanitizeMatcher(raw: any): void {
 	if (typeof raw.frontmatterField !== "string") raw.frontmatterField = "";
 }
 
+/**
+ * Simple-builder patterns saved by an older version captured the file extension
+ * ("Starts with Scroll " -> "$1" = "42.md"), never matched "Invoice.md" with "Exact
+ * match Invoice", missed the contents of an excluded folder, and kept a tag typed
+ * without "#". A stored pattern that still equals what the old builder generated from
+ * the saved builder state is rebuilt with the current builder. Anything the user has
+ * edited by hand no longer equals it, and is left alone.
+ */
+function rebuildBuilderPatterns(raw: any, target: TextPatternTarget): void {
+	const builder = raw.patternBuilder;
+	if (raw.matchType === "fileName" && builder && typeof builder.base === "string" && raw.pattern === legacyBuildTextPattern(builder.base, builder.mode)) {
+		raw.pattern = buildTextPattern(builder.base, builder.mode, target);
+	}
+	if (!Array.isArray(raw.tagBuilders)) return;
+	raw.tagBuilders.forEach((tagBuilder: any, i: number) => {
+		if (tagBuilder && typeof tagBuilder.base === "string" && raw.tags[i] === legacyBuildTagPattern(tagBuilder.base, tagBuilder.mode)) {
+			raw.tags[i] = buildTagPattern(tagBuilder.base, tagBuilder.mode);
+		}
+	});
+}
+
 function sanitizeRules(list: unknown): any[] {
 	if (!Array.isArray(list)) return [];
 	return list
 		.filter((raw) => raw != null && typeof raw === "object")
 		.map((raw) => {
 			sanitizeMatcher(raw);
+			rebuildBuilderPatterns(raw, "name");
 			if (typeof raw.folder !== "string") raw.folder = "";
 			raw.subRules = sanitizeRules(raw.subRules);
 			return raw;
@@ -59,6 +88,7 @@ function sanitizeExclusions(list: unknown): any[] {
 		.filter((raw) => raw != null && typeof raw === "object")
 		.map((raw) => {
 			sanitizeMatcher(raw);
+			rebuildBuilderPatterns(raw, "path");
 			return raw;
 		});
 }

@@ -5,7 +5,7 @@ describe("buildTextPattern", () => {
 	it("exact matches the whole string, anchored", () => {
 		const pattern = buildTextPattern("Meeting notes.md", "exact");
 		expect(new RegExp(pattern).test("Meeting notes.md")).toBe(true);
-		expect(new RegExp(pattern).test("Meeting notes.md.bak")).toBe(false);
+		expect(new RegExp(pattern).test("Meeting notes 2.md")).toBe(false);
 		expect(new RegExp(pattern).test("x Meeting notes.md")).toBe(false);
 	});
 
@@ -34,7 +34,52 @@ describe("buildTextPattern", () => {
 	});
 });
 
+describe("buildTextPattern on real file names (extension included)", () => {
+	it("exact matches the name with or without its extension", () => {
+		const pattern = new RegExp(buildTextPattern("Invoice", "exact"));
+		expect(pattern.test("Invoice.md")).toBe(true);
+		expect(pattern.test("Invoice.pdf")).toBe(true);
+		expect(pattern.test("Invoice")).toBe(true);
+		expect(pattern.test("Invoice 2.md")).toBe(false);
+	});
+
+	it("startsWith captures the rest of the name without the extension", () => {
+		expect("Scroll 42.md".match(new RegExp(buildTextPattern("Scroll ", "startsWith")))?.[1]).toBe("42");
+		expect("Scroll v1.2.md".match(new RegExp(buildTextPattern("Scroll ", "startsWith")))?.[1]).toBe("v1.2");
+	});
+
+	it("endsWith matches before the extension and captures the start", () => {
+		const m = "Essay-draft.md".match(new RegExp(buildTextPattern("-draft", "endsWith")));
+		expect(m?.[1]).toBe("Essay");
+	});
+
+	it("an empty base builds no pattern, so the card shows as incomplete", () => {
+		expect(buildTextPattern("", "exact")).toBe("");
+		expect(buildTagPattern("", "exact")).toBe("");
+	});
+});
+
+describe("buildTextPattern for exclusion paths", () => {
+	it("exact matches that file, or everything inside that folder", () => {
+		const pattern = new RegExp(buildTextPattern("Archive", "exact", "path"));
+		expect(pattern.test("Archive/x.md")).toBe(true);
+		expect(pattern.test("Archive/sub/y.png")).toBe(true);
+		expect(pattern.test("Archive.md")).toBe(true);
+		expect(pattern.test("Archived/x.md")).toBe(false);
+		expect(pattern.test("Notes/Archive/x.md")).toBe(false);
+	});
+
+	it("ignores a trailing slash on the folder", () => {
+		expect(new RegExp(buildTextPattern("Archive/", "exact", "path")).test("Archive/x.md")).toBe(true);
+	});
+});
+
 describe("buildTagPattern", () => {
+	it("adds the leading # when the base was typed without one", () => {
+		expect(new RegExp(buildTagPattern("meeting", "exact")).test("#meeting")).toBe(true);
+		expect(new RegExp(buildTagPattern("course", "subtags")).test("#course/1dl042")).toBe(true);
+	});
+
 	it("exact matches only the tag itself", () => {
 		const pattern = buildTagPattern("#resources/uu/course", "exact");
 		expect(new RegExp(pattern).test("#resources/uu/course")).toBe(true);

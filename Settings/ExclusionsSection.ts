@@ -136,6 +136,7 @@ function renderExclusionCard(listEl: HTMLElement, exclusion: ExclusionRule, ctx:
 		fileNamePlaceholder: "e.g. ^Templates/ or Archive/",
 		fileNameSimplePlaceholder: "e.g. Archive",
 		onChange: onFieldChange,
+		fileNameTarget: "path" as const,
 		attachFileNameSuggest: (input: HTMLInputElement, onChoose: (value: string) => void) => attachFolderSuggest(ctx.app, input, onChoose),
 	};
 	renderMatcherValueFields(valueFieldsContainer, exclusion, matcherFieldOptions);

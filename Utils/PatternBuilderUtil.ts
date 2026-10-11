@@ -48,8 +48,53 @@ export function looksLikeRegex(value: string): boolean {
 	return STRONG_REGEX_SIGNALS.test(value);
 }
 
-/** Builds the fileName/frontmatter pattern for a simple-mode base value + strategy. */
-export function buildTextPattern(base: string, mode: TextPatternMode): string {
+/**
+ * What a fileName pattern is tested against: a rule sees the file name ("Scroll 42.md"),
+ * an exclusion sees the full vault path ("Archive/Scroll 42.md").
+ */
+export type TextPatternTarget = "name" | "path";
+
+/** An optional trailing ".ext", so "Invoice" matches "Invoice.md" and a capture never swallows the extension. */
+const OPTIONAL_EXTENSION = "(?:\\.[^./]+)?";
+
+/**
+ * Builds the fileName pattern for a simple-mode base value + strategy. The base is what
+ * the user sees as the note's name, so the extension is optional and kept out of $1:
+ * "Starts with Scroll " on "Scroll 42.md" captures "42", not "42.md". For an exclusion
+ * path, "Exact match" on a folder also covers everything inside it. An empty base
+ * builds "" so the card reads as incomplete instead of matching nothing silently.
+ */
+export function buildTextPattern(base: string, mode: TextPatternMode, target: TextPatternTarget = "name"): string {
+	const cleaned = target === "path" ? base.replace(/\/+$/, "") : base;
+	if (cleaned === "") return "";
+	const esc = escapeRegexLiteral(cleaned);
+	switch (mode) {
+		case "exact":
+			return target === "path" ? `^${esc}(?:/.*|\\.[^./]+)?$` : `^${esc}${OPTIONAL_EXTENSION}$`;
+		case "startsWith":
+			return target === "path" ? `^${esc}(.*)$` : `^${esc}(.*?)${OPTIONAL_EXTENSION}$`;
+		case "endsWith":
+			return `^(.*?)${esc}${OPTIONAL_EXTENSION}$`;
+		case "contains":
+			return esc;
+	}
+}
+
+/**
+ * Builds a tag pattern for a simple-mode base tag + strategy. "subtags" is descendants
+ * only - it deliberately excludes `base` itself, so the exact tag and its subtags can
+ * route to different rules. A base typed without "#" gets one, since every tag a note
+ * carries starts with "#".
+ */
+export function buildTagPattern(base: string, mode: TagPatternMode): string {
+	const trimmed = base.trim();
+	if (trimmed === "") return "";
+	const esc = escapeRegexLiteral(trimmed.startsWith("#") ? trimmed : `#${trimmed}`);
+	return mode === "subtags" ? `^${esc}/(.+)$` : `^${esc}$`;
+}
+
+/** What `buildTextPattern`/`buildTagPattern` generated before pass 2 - only used by Settings/Migrations.ts to recognise (and rebuild) a stored pattern the builder wrote. */
+export function legacyBuildTextPattern(base: string, mode: TextPatternMode): string {
 	const esc = escapeRegexLiteral(base);
 	switch (mode) {
 		case "exact":
@@ -63,8 +108,7 @@ export function buildTextPattern(base: string, mode: TextPatternMode): string {
 	}
 }
 
-/** Builds a tag pattern for a simple-mode base tag + strategy. "subtags" is descendants only - it deliberately excludes `base` itself, so the exact tag and its subtags can route to different rules. */
-export function buildTagPattern(base: string, mode: TagPatternMode): string {
+export function legacyBuildTagPattern(base: string, mode: TagPatternMode): string {
 	const esc = escapeRegexLiteral(base);
 	return mode === "subtags" ? `^${esc}/(.+)$` : `^${esc}$`;
 }

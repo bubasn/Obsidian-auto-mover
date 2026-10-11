@@ -10,6 +10,7 @@ import {
 	TEXT_PATTERN_MODE_LABELS,
 	type TagPatternMode,
 	type TextPatternMode,
+	type TextPatternTarget,
 } from "Utils/PatternBuilderUtil";
 import { attachTagSuggest } from "Utils/TagSuggest";
 import { humanizePattern } from "Utils/RuleSummaryUtil";
@@ -67,6 +68,8 @@ export interface MatcherFieldsOptions {
 	/** Placeholder for the simple builder's plain base-value field - a literal example, no regex syntax, so it doesn't contradict the whole point of the simple builder. */
 	fileNameSimplePlaceholder: string;
 	onChange: () => void;
+	/** What the simple builder's file-name pattern is tested against - "name" for a rule, "path" for an exclusion (so "Exact match" on a folder covers its contents). */
+	fileNameTarget: TextPatternTarget;
 	/**
 	 * Optional autocomplete for the fileName pattern's *currently shown* input - e.g.
 	 * exclusions suggest existing folders, since that field is matched against the full
@@ -114,7 +117,8 @@ function renderTextPatternField(
 	setPattern: (value: string) => void,
 	onChange: () => void,
 	rerender: () => void,
-	attachSuggest?: (inputEl: HTMLInputElement, onChoose: (value: string) => void) => void,
+	attachSuggest: ((inputEl: HTMLInputElement, onChoose: (value: string) => void) => void) | undefined,
+	target: TextPatternTarget,
 ): void {
 	field.empty();
 	field.createEl("label", { text: `${label}${matcher.patternBuilder ? "" : " (string or regex)"}`, cls: "amr-field-label" });
@@ -129,7 +133,7 @@ function renderTextPatternField(
 
 		const commit = () => {
 			builder.base = baseInput.value;
-			setPattern(buildTextPattern(builder.base, modeSelect.value as TextPatternMode));
+			setPattern(buildTextPattern(builder.base, modeSelect.value as TextPatternMode, target));
 			onChange();
 		};
 		baseInput.addEventListener("change", () => {
@@ -262,6 +266,7 @@ export function renderMatcherValueFields(container: HTMLElement, matcher: Matche
 			options.onChange,
 			rerender,
 			options.attachFileNameSuggest,
+			options.fileNameTarget,
 		);
 		return;
 	}
