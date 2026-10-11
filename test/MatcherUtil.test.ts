@@ -59,6 +59,15 @@ describe("invalid and special-character patterns", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("logs an invalid regex once, not on every evaluation (OPEN-08)", () => {
+		const error = vi.spyOn(loggerUtil, "error").mockImplementation(() => {});
+		const rule = new Rule({ matchType: "fileName", pattern: "Report (\\d+" }, "X");
+		for (let i = 0; i < 3; i++) matcherUtil.matches(rule, note({ fileName: `Report ${i}.md` }));
+		matcherUtil.getGroupMatches(rule, note({ fileName: "Report 9.md" }));
+		expect(error).toHaveBeenCalledTimes(1);
+		vi.restoreAllMocks();
+	});
+
 	it("unicode and emoji file names match and capture normally", () => {
 		const rule = new Rule({ matchType: "fileName", pattern: "^Möte (.+?)\\.md$" }, "Möten/$1");
 		const ctx = note({ fileName: "Möte 🍎 planering.md" });

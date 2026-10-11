@@ -22,6 +22,7 @@ const DEFAULT_OPTIONS: MatchOptions = { fileNameSource: "name" };
 class MatcherUtil {
 	private static instance: MatcherUtil;
 	private regexCache: Map<string, RegExp> = new Map();
+	private reportedInvalid: Set<string> = new Set();
 
 	private constructor() {}
 
@@ -41,12 +42,14 @@ class MatcherUtil {
 		return this.regexCache.get(key)!;
 	}
 
+	/** Logs each invalid pattern once - it's re-checked for every note on every trigger and sweep. */
 	public isValidRegex(pattern: string): boolean {
 		try {
 			new RegExp(pattern);
 			return true;
 		} catch (e) {
-			if (e instanceof SyntaxError) {
+			if (e instanceof SyntaxError && !this.reportedInvalid.has(pattern)) {
+				this.reportedInvalid.add(pattern);
 				loggerUtil.error(`Invalid regex pattern: ${e.message}`);
 			}
 			return false;

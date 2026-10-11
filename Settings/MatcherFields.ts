@@ -38,7 +38,7 @@ function attachPatternHint(field: HTMLElement, input: HTMLInputElement): void {
 	input.addEventListener("input", update);
 }
 
-/** Plain `new RegExp` syntax check - deliberately not `MatcherUtil.isValidRegex`, which also logs to the console on every failure; that's fine for an actual match attempt but would spam the console on every keystroke of a raw pattern field. */
+/** Plain `new RegExp` syntax check - deliberately not `MatcherUtil.isValidRegex`, which also logs each invalid pattern to the console; while typing, every half-typed keystroke would be a new invalid pattern. */
 function isValidRegexSyntax(pattern: string): boolean {
 	try {
 		new RegExp(pattern);
