@@ -31,6 +31,8 @@ interface TemplaterPlugin {
 class TemplaterUtil {
 	private static instance: TemplaterUtil;
 	private app!: App;
+	/** The "Templater isn't installed" notice is shown once per session (plugin load), not once per folder note. */
+	private warnedNoTemplater = false;
 
 	private constructor() {}
 
@@ -43,6 +45,7 @@ class TemplaterUtil {
 
 	public init(app: App): void {
 		this.app = app;
+		this.warnedNoTemplater = false;
 	}
 
 	private getTemplaterPlugin(): TemplaterPlugin | null {
@@ -97,7 +100,12 @@ class TemplaterUtil {
 		try {
 			const content = await this.app.vault.read(templateFile);
 			await this.app.vault.create(notePath, content);
-			loggerUtil.warnNotice("Templater isn't installed - folder note created without processing template commands.");
+			if (this.warnedNoTemplater) {
+				loggerUtil.warn(`Templater isn't installed - folder note "${notePath}" created without processing template commands.`);
+			} else {
+				this.warnedNoTemplater = true;
+				loggerUtil.warnNotice("Templater isn't installed - folder notes are created without processing template commands.");
+			}
 			return true;
 		} catch (e) {
 			loggerUtil.errorNotice(`Failed to create folder note "${notePath}"`, e);

@@ -345,5 +345,21 @@ describe("MovingUtil.moveFile, pass 3", () => {
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Templater didn't create"));
 		vi.restoreAllMocks();
 	});
+
+	it("shows the 'Templater isn't installed' notice once per session, not once per folder note (OPEN-13)", async () => {
+		writeFile(vault.dir, "Templates/Course.md", "template");
+		mkdirp(vault.dir, "A");
+		mkdirp(vault.dir, "B");
+		const app = createTestApp(vault.dir);
+		templaterUtil.init(app);
+		const warnNotice = vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
+		vi.spyOn(loggerUtil, "warn").mockImplementation(() => {});
+
+		expect(await templaterUtil.createFolderNote("A", "Templates/Course.md")).toBe(true);
+		expect(await templaterUtil.createFolderNote("B", "Templates/Course.md")).toBe(true);
+		expect(exists(vault.dir, "B/B.md")).toBe(true);
+		expect(warnNotice).toHaveBeenCalledTimes(1);
+		vi.restoreAllMocks();
+	});
 });
 
