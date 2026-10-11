@@ -23,6 +23,8 @@ export interface MoveFileOptions {
 class MovingUtil {
 	private static instance: MovingUtil;
 	private app: App;
+	/** Tail of the move queue - see moveFile. */
+	private queue: Promise<unknown> = Promise.resolve();
 
 	private constructor() {}
 
@@ -47,7 +49,21 @@ class MovingUtil {
 		return this.app.vault.getAbstractFileByPath(path) instanceof TFolder;
 	}
 
-	public async moveFile(file: TFile, newPath: string, options: MoveFileOptions = {}): Promise<MoveOutcome> {
+	/**
+	 * Moves are run one at a time. The file-open/modify triggers and the timer sweep
+	 * can all fire for overlapping files, and each move is check-then-act (does the
+	 * folder exist, does the folder note exist, is the file already there) - run
+	 * concurrently, two moves into the same new folder both saw it missing and both
+	 * created the folder note, and a second move of the same file re-ran a rename
+	 * that had already happened.
+	 */
+	public moveFile(file: TFile, newPath: string, options: MoveFileOptions = {}): Promise<MoveOutcome> {
+		const run = this.queue.then(() => this.moveFileNow(file, newPath, options));
+		this.queue = run.catch(() => undefined);
+		return run;
+	}
+
+	private async moveFileNow(file: TFile, newPath: string, options: MoveFileOptions): Promise<MoveOutcome> {
 		const resolution = folderResolverUtil.resolve(newPath, {
 			fuzzyEnabled: options.fuzzyMatching === true,
 			matchStrategy: options.matchStrategy ?? "startsWith",

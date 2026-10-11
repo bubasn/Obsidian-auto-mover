@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import loggerUtil from "Utils/LoggerUtil";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import movingUtil from "Utils/MovingUtil";
 import templaterUtil from "Utils/TemplaterUtil";
 import { createTestApp, TFile } from "obsidian";
@@ -220,5 +223,44 @@ describe("MovingUtil.moveFile", () => {
 		});
 
 		expect(exists(vault.dir, "Areas/1DL042 - Programmering/1DL042 - Programmering.md")).toBe(false);
+	});
+
+	it("runs concurrent moves one at a time (no double folder note, no re-rename of an already-moved file)", async () => {
+		writeFile(vault.dir, "a.md", "a");
+		writeFile(vault.dir, "b.md", "b");
+		writeFile(vault.dir, "Templates/Course.md", "template");
+		const app = createTestApp(vault.dir);
+		// Make folder/file creation genuinely async (like Obsidian's adapter) and strict
+		// about existing paths, so a check-then-act race actually shows up.
+		const tick = () => new Promise((r) => setTimeout(r, 5));
+		app.vault.createFolder = async (rel: string) => {
+			await tick();
+			fs.mkdirSync(path.join(vault.dir, rel));
+			return null as never;
+		};
+		app.vault.create = async (rel: string, data: string) => {
+			await tick();
+			fs.writeFileSync(path.join(vault.dir, rel), data, { flag: "wx" });
+			return new TFile(rel);
+		};
+		movingUtil.init(app);
+		templaterUtil.init(app);
+		const errorNotice = vi.spyOn(loggerUtil, "errorNotice").mockImplementation(() => {});
+		vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
+
+		const a = getFile(vault.dir, "a.md");
+		const opts = { fuzzyMatching: true, matchStrategy: "startsWith" as const, templatePath: "Templates/Course.md" };
+		const outcomes = await Promise.all([
+			movingUtil.moveFile(a, "Courses/New", opts),
+			movingUtil.moveFile(a, "Courses/New", opts),
+			movingUtil.moveFile(getFile(vault.dir, "b.md"), "Courses/New", opts),
+		]);
+
+		expect(outcomes).toEqual(["moved", "no_op", "moved"]);
+		expect(errorNotice).not.toHaveBeenCalled();
+		expect(exists(vault.dir, "Courses/New/New.md")).toBe(true);
+		expect(exists(vault.dir, "Courses/New/a.md")).toBe(true);
+		expect(exists(vault.dir, "Courses/New/b.md")).toBe(true);
+		vi.restoreAllMocks();
 	});
 });
