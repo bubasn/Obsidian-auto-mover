@@ -169,6 +169,12 @@ export class Vault {
 		return fs.readFileSync(this.abs(file.path), "utf8");
 	}
 
+	async delete(file: TAbstractFile, _force?: boolean): Promise<void> {
+		const absPath = this.abs(file.path);
+		if (fs.statSync(absPath).isDirectory()) fs.rmdirSync(absPath); // throws if not empty
+		else fs.unlinkSync(absPath);
+	}
+
 	async rename(file: TAbstractFile, newPath: string): Promise<void> {
 		// Like Obsidian, never overwrite: fs.renameSync would silently replace the target.
 		if (fs.existsSync(this.abs(newPath))) throw new Error("Destination file already exists!");

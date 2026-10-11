@@ -340,7 +340,7 @@ describe("MovingUtil.moveFile, pass 3", () => {
 		const warn = vi.spyOn(loggerUtil, "warn").mockImplementation(() => {});
 		const debug = vi.spyOn(loggerUtil, "debug").mockImplementation(() => {});
 
-		expect(await templaterUtil.createFolderNote("Areas/New", "Templates/Course.md")).toBe(false);
+		expect(await templaterUtil.createFolderNote("Areas/New", "Templates/Course.md")).toBeFalsy();
 		expect(debug).not.toHaveBeenCalledWith(expect.stringContaining("Created folder note"));
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Templater didn't create"));
 		vi.restoreAllMocks();
@@ -355,10 +355,32 @@ describe("MovingUtil.moveFile, pass 3", () => {
 		const warnNotice = vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
 		vi.spyOn(loggerUtil, "warn").mockImplementation(() => {});
 
-		expect(await templaterUtil.createFolderNote("A", "Templates/Course.md")).toBe(true);
-		expect(await templaterUtil.createFolderNote("B", "Templates/Course.md")).toBe(true);
+		expect(await templaterUtil.createFolderNote("A", "Templates/Course.md")).toBeTruthy();
+		expect(await templaterUtil.createFolderNote("B", "Templates/Course.md")).toBeTruthy();
 		expect(exists(vault.dir, "B/B.md")).toBe(true);
 		expect(warnNotice).toHaveBeenCalledTimes(1);
+		vi.restoreAllMocks();
+	});
+
+	it("removes only the folders and folder note this move created when the move itself fails (OPEN-10)", async () => {
+		writeFile(vault.dir, "note.md", "mine");
+		writeFile(vault.dir, "Areas/keep.md", "existing");
+		writeFile(vault.dir, "Templates/Course.md", "template");
+		const app = createTestApp(vault.dir);
+		app.fileManager.renameFile = async () => {
+			throw new Error("disk full");
+		};
+		movingUtil.init(app);
+		templaterUtil.init(app);
+		vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
+		vi.spyOn(loggerUtil, "error").mockImplementation(() => {});
+
+		const outcome = await movingUtil.moveFile(getFile(vault.dir, "note.md"), "Areas/New/Sub", { templatePath: "Templates/Course.md" });
+
+		expect(outcome).toBe("error");
+		expect(exists(vault.dir, "note.md")).toBe(true);
+		expect(exists(vault.dir, "Areas/New")).toBe(false);
+		expect(fs.readdirSync(path.join(vault.dir, "Areas"))).toEqual(["keep.md"]);
 		vi.restoreAllMocks();
 	});
 });

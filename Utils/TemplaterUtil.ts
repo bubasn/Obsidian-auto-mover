@@ -58,19 +58,20 @@ class TemplaterUtil {
 		return this.getTemplaterPlugin() != null;
 	}
 
-	public async createFolderNote(folderPath: string, templatePath: string): Promise<boolean> {
+	/** Returns the path of the folder note it created, or null when it created none. */
+	public async createFolderNote(folderPath: string, templatePath: string): Promise<string | null> {
 		const folderName = folderPath.split("/").filter(Boolean).pop() ?? folderPath;
 		const notePath = `${folderPath}/${folderName}.md`;
 
 		if (this.app.vault.getAbstractFileByPath(notePath)) {
 			loggerUtil.debug(`Folder note already exists at "${notePath}", skipping template creation`);
-			return false;
+			return null;
 		}
 
 		const templateFile = this.app.vault.getAbstractFileByPath(templatePath);
 		if (!(templateFile instanceof TFile)) {
 			loggerUtil.warnNotice(`Template not found at "${templatePath}" - folder note skipped.`);
-			return false;
+			return null;
 		}
 
 		const templaterPlugin = this.getTemplaterPlugin();
@@ -87,29 +88,29 @@ class TemplaterUtil {
 				// returns nothing instead of throwing.
 				if (created == null) {
 					loggerUtil.warn(`Templater didn't create folder note "${notePath}" from template "${templatePath}"`);
-					return false;
+					return null;
 				}
-				loggerUtil.debug(`Created folder note "${notePath}" from template "${templatePath}" via Templater`);
-				return true;
+				loggerUtil.debug(`Created folder note "${created.path}" from template "${templatePath}" via Templater`);
+				return created.path;
 			} catch (e) {
 				loggerUtil.errorNotice(`Templater failed to create folder note "${notePath}"`, e);
-				return false;
+				return null;
 			}
 		}
 
 		try {
 			const content = await this.app.vault.read(templateFile);
-			await this.app.vault.create(notePath, content);
+			const created = await this.app.vault.create(notePath, content);
 			if (this.warnedNoTemplater) {
 				loggerUtil.warn(`Templater isn't installed - folder note "${notePath}" created without processing template commands.`);
 			} else {
 				this.warnedNoTemplater = true;
 				loggerUtil.warnNotice("Templater isn't installed - folder notes are created without processing template commands.");
 			}
-			return true;
+			return created.path;
 		} catch (e) {
 			loggerUtil.errorNotice(`Failed to create folder note "${notePath}"`, e);
-			return false;
+			return null;
 		}
 	}
 }

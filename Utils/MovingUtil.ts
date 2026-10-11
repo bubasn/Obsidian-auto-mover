@@ -102,13 +102,16 @@ class MovingUtil {
 		}
 
 		const folderWasMissing = !this.isFolder(destinationFolder);
+		// What this move created, so a failed rename can remove it again.
+		const createdPaths: string[] = [];
 		if (folderWasMissing) {
 			if (options.autoCreateFolders === false) {
 				loggerUtil.debug(`"${file.path}" not moved - destination folder "${destinationFolder}" doesn't exist and auto-create is off.`);
 				return "folder_missing";
 			}
-			const created = await this.createMissingFolders(destinationFolder);
+			const created = await this.createMissingFolders(destinationFolder, createdPaths);
 			if (!created) {
+				await this.removeCreated(createdPaths);
 				loggerUtil.error(`Could not create destination folder "${destinationFolder}"`);
 				return "invalid_path";
 			}
@@ -120,7 +123,8 @@ class MovingUtil {
 		// since "C400.md" and "c400.md" are the same file on macOS/Windows.
 		const isOwnFolderNote = file.name.toLowerCase() === `${destinationFolder.split("/").pop()}.md`.toLowerCase();
 		if (folderWasMissing && resolution.matchType === "created" && options.templatePath && !isOwnFolderNote) {
-			await templaterUtil.createFolderNote(destinationFolder, options.templatePath);
+			const notePath = await templaterUtil.createFolderNote(destinationFolder, options.templatePath);
+			if (notePath != null) createdPaths.push(notePath);
 		}
 
 		try {
@@ -130,7 +134,21 @@ class MovingUtil {
 			return "moved";
 		} catch (e) {
 			loggerUtil.error(`Failed to move "${file.path}" -> "${targetPath}": ${e}`);
+			await this.removeCreated(createdPaths);
 			return "error";
+		}
+	}
+
+	/** Deletes what a failed move created, newest first. A folder is only removed while it is still empty. */
+	private async removeCreated(paths: string[]): Promise<void> {
+		for (const path of [...paths].reverse()) {
+			const item = this.app.vault.getAbstractFileByPath(path);
+			if (item == null || (item instanceof TFolder && item.children.length > 0)) continue;
+			try {
+				await this.app.vault.delete(item);
+			} catch (e) {
+				loggerUtil.debug(`Could not remove "${path}" after the failed move: ${e}`);
+			}
 		}
 	}
 
@@ -146,7 +164,8 @@ class MovingUtil {
 		return path.split("/");
 	}
 
-	private async createMissingFolders(path: string): Promise<boolean> {
+	/** Creates every missing folder along `path`, adding each one it created to `created`. */
+	private async createMissingFolders(path: string, created: string[]): Promise<boolean> {
 		const splitPath = this.splitPath(path);
 		let currentPath = "";
 		for (const folder of splitPath) {
@@ -154,6 +173,7 @@ class MovingUtil {
 			if (!this.isFolder(currentPath)) {
 				try {
 					await this.app.vault.createFolder(currentPath);
+					created.push(currentPath);
 				} catch (e) {
 					// Swallow and fall through to the isFolder(path) check below - e.g. the
 					// folder now exists already (created by another call in between), in
