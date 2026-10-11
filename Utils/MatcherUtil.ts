@@ -51,8 +51,14 @@ class MatcherUtil {
 		}
 	}
 
+	/** The field's value, falling back to a differently-cased key ("project" for "Project") - Obsidian treats property names case-insensitively, and the original AutoMover read both. */
 	private frontmatterValueStrings(ctx: NoteContext, field: string): string[] {
-		const value = ctx.frontmatter?.[field];
+		const frontmatter = ctx.frontmatter ?? {};
+		let value = frontmatter[field];
+		if (value == null) {
+			const key = Object.keys(frontmatter).find((k) => k.toLowerCase() === field.toLowerCase());
+			if (key != null) value = frontmatter[key];
+		}
 		if (value == null) return [];
 		if (Array.isArray(value)) return value.map((v) => String(v));
 		return [String(value)];
