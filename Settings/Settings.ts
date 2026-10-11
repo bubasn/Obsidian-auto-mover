@@ -1,7 +1,7 @@
 import type { MatchStrategy } from "Models/MatchStrategy";
 import type { ExclusionRule } from "Models/ExclusionRule";
 import type { Rule } from "Models/Rule";
-import { CURRENT_SCHEMA_VERSION } from "./Migrations";
+import { CURRENT_SCHEMA_VERSION, migrateSettings } from "./Migrations";
 
 export interface AutoMoverSettings {
 	schemaVersion: number;
@@ -47,3 +47,16 @@ export const DEFAULT_SETTINGS: Partial<AutoMoverSettings> = {
 		tutorial: false,
 	},
 };
+
+/**
+ * Builds the live settings object from whatever `loadData()` returned. The raw data is
+ * migrated *before* the defaults are merged in: DEFAULT_SETTINGS carries the current
+ * `schemaVersion`, so merging first made old (unversioned) data look already-current
+ * and skipped the migration, silently dropping every old rule. The defaults are also
+ * deep-copied so the live settings never share the default `rules`/`exclusionRules`
+ * arrays.
+ */
+export function buildSettings(loaded: unknown): AutoMoverSettings {
+	const defaults = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+	return Object.assign(defaults, migrateSettings(loaded ?? {}));
+}

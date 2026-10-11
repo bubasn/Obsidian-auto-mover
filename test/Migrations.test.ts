@@ -87,3 +87,33 @@ describe("migrateSettings", () => {
 		expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 	});
 });
+
+describe("buildSettings (plugin load path)", () => {
+	it("migrates unversioned original-AutoMover data instead of treating it as current", async () => {
+		const { buildSettings, DEFAULT_SETTINGS } = await import("Settings/Settings");
+		const settings = buildSettings({
+			moveOnOpen: true,
+			movingRules: [{ regex: "Invoice", folder: "Finance" }],
+			tagRules: [{ regex: "#urgent", folder: "Inbox" }],
+			exclusionRules: [{ regex: "^Templates/" }],
+			automaticMoving: false,
+			timer: null,
+		});
+		expect(settings.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+		expect(settings.rules).toHaveLength(2);
+		expect(settings.rules[0].pattern).toBe("Invoice");
+		expect(settings.rules[1].tags).toEqual(["#urgent"]);
+		expect(settings.exclusionRules[0].matchType).toBe("fileName");
+		expect(settings.exclusionRules[0].pattern).toBe("^Templates/");
+		expect(DEFAULT_SETTINGS.rules).toEqual([]);
+	});
+
+	it("fills defaults on a fresh install without sharing the default arrays", async () => {
+		const { buildSettings, DEFAULT_SETTINGS } = await import("Settings/Settings");
+		const settings = buildSettings(null);
+		expect(settings.rules).toEqual([]);
+		expect(settings.fuzzyFolderMatching).toBe(true);
+		expect(settings.moveOnOpen).toBe(true);
+		expect(settings.rules).not.toBe(DEFAULT_SETTINGS.rules);
+	});
+});

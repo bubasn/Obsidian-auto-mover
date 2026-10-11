@@ -1,6 +1,5 @@
 import settingsIO from "IO/SettingsIO";
 import * as Settings from "Settings/Settings";
-import { migrateSettings } from "Settings/Migrations";
 import { SettingsTab } from "Settings/SettingsTab";
 import loggerUtil from "Utils/LoggerUtil";
 import movingUtil, { type MoveOutcome } from "Utils/MovingUtil";
@@ -44,7 +43,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		movingUtil.init(this.app);
 		templaterUtil.init(this.app);
 		settingsIO.init(this.app);
-		this.settings = migrateSettings(Object.assign({}, Settings.DEFAULT_SETTINGS, await this.loadData()));
+		this.settings = Settings.buildSettings(await this.loadData());
 		loggerUtil.init(this);
 		this.addSettingTab(new SettingsTab(this.app, this));
 
@@ -204,7 +203,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 	}
 
 	async asyncloadSettings() {
-		this.settings = migrateSettings(Object.assign({}, Settings.DEFAULT_SETTINGS, await this.loadData()));
+		this.settings = Settings.buildSettings(await this.loadData());
 	}
 
 	async onunload() {
