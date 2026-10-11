@@ -34,10 +34,10 @@ export function normalizeFolderPath(path: string): string | null {
 	return segments.join("/");
 }
 
-/** A boundary is the start/end of the name, or any non-alphanumeric character (space, -, --, _, ., etc). */
+/** A boundary is the start/end of the name, or any character that isn't a letter or digit in any script (space, -, –, _, ., emoji, etc). "ö" is a letter, so "Gr" doesn't match "Grönsaker". */
 function isBoundary(ch: string | undefined): boolean {
 	if (ch === undefined) return true;
-	return !/[a-zA-Z0-9]/.test(ch);
+	return !/[\p{L}\p{N}]/u.test(ch);
 }
 
 function matchesStrategy(name: string, code: string, strategy: MatchStrategy): boolean {

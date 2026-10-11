@@ -105,3 +105,17 @@ describe("FolderResolverUtil.resolve - nested and case-insensitive segments", ()
 		expect(result).toEqual({ path: "Areas/1dl042", matchType: "fuzzy" });
 	});
 });
+
+describe("FolderResolverUtil.resolve - unicode names", () => {
+	it("treats non-ASCII letters as part of a word, so 'Gr' does not fuzzy-match 'Grönsaker'", () => {
+		mkdirp(vault.dir, "Kurser/Grönsaker");
+		const result = folderResolverUtil.resolve("Kurser/Gr", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Kurser/Gr", matchType: "created" });
+	});
+
+	it("still matches a unicode code followed by a real separator, case-insensitively", () => {
+		mkdirp(vault.dir, "Kurser/Hälsa – Grundkurs 🍎");
+		const result = folderResolverUtil.resolve("Kurser/HÄLSA", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Kurser/Hälsa – Grundkurs 🍎", matchType: "fuzzy" });
+	});
+});
