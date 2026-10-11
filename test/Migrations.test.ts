@@ -154,4 +154,14 @@ describe("migrateSettings - simple-builder patterns from older versions", () => 
 		});
 		expect(migrated.rules[0].tags).toEqual(["^#meeting$"]);
 	});
+
+	it("rebuilds a builder 'Contains' pattern so it no longer matches the extension (OPEN-11)", () => {
+		const migrated = migrateSettings({
+			schemaVersion: 3,
+			rules: [{ matchType: "fileName", pattern: "md", patternBuilder: { mode: "contains", base: "md" }, folder: "X", subRules: [] }],
+		});
+		expect(new RegExp(migrated.rules[0].pattern).test("Invoice.md")).toBe(false);
+		expect(new RegExp(migrated.rules[0].pattern).test("md notes.md")).toBe(true);
+	});
 });
+

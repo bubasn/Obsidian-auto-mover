@@ -76,7 +76,8 @@ export function buildTextPattern(base: string, mode: TextPatternMode, target: Te
 		case "endsWith":
 			return `^(.*?)${esc}${OPTIONAL_EXTENSION}$`;
 		case "contains":
-			return esc;
+			// Only characters before a trailing ".ext" are searched, so "md" doesn't match every note.
+			return `^(?:(?!\\.[^./]+$).)*?${esc}`;
 	}
 }
 

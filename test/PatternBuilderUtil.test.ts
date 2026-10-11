@@ -53,6 +53,18 @@ describe("buildTextPattern on real file names (extension included)", () => {
 		expect(m?.[1]).toBe("Essay");
 	});
 
+	it("contains looks only at the name, not the extension (OPEN-11)", () => {
+		const pattern = new RegExp(buildTextPattern("md", "contains"));
+		expect(pattern.test("Invoice.md")).toBe(false);
+		expect(pattern.test("Notes.pdf")).toBe(false);
+		expect(pattern.test("cmd notes.md")).toBe(true);
+		expect(pattern.test("md.md")).toBe(true);
+		expect(pattern.test("Makefile-md")).toBe(true);
+		const path = new RegExp(buildTextPattern("md", "contains", "path"));
+		expect(path.test("Archive/Invoice.md")).toBe(false);
+		expect(path.test("md files/Invoice.md")).toBe(true);
+	});
+
 	it("an empty base builds no pattern, so the card shows as incomplete", () => {
 		expect(buildTextPattern("", "exact")).toBe("");
 		expect(buildTagPattern("", "exact")).toBe("");
