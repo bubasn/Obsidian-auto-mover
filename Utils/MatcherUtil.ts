@@ -94,12 +94,16 @@ class MatcherUtil {
 				return source.match(this.getCompiledRegex(matcher.pattern));
 			}
 			case "tag": {
-				const primary = matcher.tags[0];
-				if (primary == null || primary === "" || !this.isValidRegex(primary)) return null;
-				const regex = this.getCompiledRegex(primary);
-				for (const tag of ctx.tags) {
-					const m = tag.match(regex);
-					if (m) return m;
+				// tags[0] is tried first (it's the "primary" pattern), but an OR rule can
+				// match through any of its patterns - so fall through to the others rather
+				// than returning null and leaving a literal "$1" in the destination.
+				for (const pattern of matcher.tags) {
+					if (pattern === "" || !this.isValidRegex(pattern)) continue;
+					const regex = this.getCompiledRegex(pattern);
+					for (const tag of ctx.tags) {
+						const m = tag.match(regex);
+						if (m) return m;
+					}
 				}
 				return null;
 			}
