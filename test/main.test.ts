@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AutoMoverPlugin from "main";
-import { createTestApp, type FileCache } from "obsidian";
+import { createTestApp, emit, type FileCache } from "obsidian";
 import { Rule } from "Models/Rule";
 import { ExclusionRule } from "Models/ExclusionRule";
 import { buildSettings } from "Settings/Settings";
@@ -99,5 +99,50 @@ describe("move notices", () => {
 
 		expect(exists(vault.dir, "Courses/1DL042 - Programmering/note.md")).toBe(true);
 		expect(loggerUtil.infoNotice).toHaveBeenCalledWith('Moved 1 file to "Courses/1DL042 - Programmering".');
+	});
+});
+
+describe("move on save", () => {
+	async function loadPlugin(settings: Record<string, unknown>): Promise<{ app: ReturnType<typeof createTestApp>; p: AutoMoverPlugin }> {
+		const app = createTestApp(vault.dir, caches);
+		const p = new AutoMoverPlugin(app as never, { id: "auto-mover" } as never);
+		p.loadData = async () => ({ schemaVersion: 3, moveOnOpen: false, moveOnSave: true, ...settings });
+		await p.onload();
+		return { app, p };
+	}
+
+	it("waits for the fresh metadata of a saved note, so a just-added excluded tag is respected", async () => {
+		writeFile(vault.dir, "Invoice 1.md", "");
+		caches.set("Invoice 1.md", {}); // the cache still has the note as it was before this save
+		const { app } = await loadPlugin({
+			rules: [new Rule({ matchType: "fileName", pattern: "^Invoice" }, "Finance")],
+			exclusionRules: [new ExclusionRule({ matchType: "tag", tags: ["^#archive$"] })],
+		});
+		const file = app.vault.getAbstractFileByPath("Invoice 1.md");
+
+		// Obsidian fires "modify" right after the write, before re-indexing the note.
+		await emit(app, "vault", "modify", file);
+		expect(exists(vault.dir, "Invoice 1.md")).toBe(true);
+
+		// ...and "changed" once the new cache (now with #archive) is available.
+		caches.set("Invoice 1.md", { tags: [{ tag: "#archive" }] });
+		await emit(app, "metadataCache", "changed", file);
+		expect(exists(vault.dir, "Invoice 1.md")).toBe(true);
+		expect(exists(vault.dir, "Finance/Invoice 1.md")).toBe(false);
+	});
+
+	it("moves a saved note once its metadata has been re-indexed", async () => {
+		writeFile(vault.dir, "note.md", "");
+		caches.set("note.md", { tags: [{ tag: "#work" }] });
+		const { app } = await loadPlugin({ rules: [new Rule({ matchType: "tag", tags: ["^#work$"] }, "Work")] });
+		await emit(app, "metadataCache", "changed", app.vault.getAbstractFileByPath("note.md"));
+		expect(exists(vault.dir, "Work/note.md")).toBe(true);
+	});
+
+	it("still moves non-markdown files (no metadata cache) on modify", async () => {
+		writeFile(vault.dir, "Invoice 1.pdf", "");
+		const { app } = await loadPlugin({ rules: [new Rule({ matchType: "fileName", pattern: "^Invoice" }, "Finance")] });
+		await emit(app, "vault", "modify", app.vault.getAbstractFileByPath("Invoice 1.pdf"));
+		expect(exists(vault.dir, "Finance/Invoice 1.pdf")).toBe(true);
 	});
 });

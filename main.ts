@@ -52,15 +52,28 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		this.registerEvent(
 			this.app.workspace.on("file-open", (file: obsidian.TFile) => {
 				if (!this.settings.moveOnOpen) return;
-				this.handleAutoMoveTrigger(file);
+				return this.handleAutoMoveTrigger(file);
+			}),
+		);
+
+		// "Move on save": Obsidian fires vault "modify" right after the write, before the
+		// note is re-indexed, so for a markdown note the cache still holds the tags and
+		// frontmatter from *before* this save - a just-added excluded tag was ignored and
+		// the note moved anyway. Markdown notes are handled on metadataCache "changed"
+		// instead, which fires once the fresh cache is available. Other files have no
+		// metadata cache, so "modify" is still the right moment for them.
+		this.registerEvent(
+			this.app.vault.on("modify", (file) => {
+				if (!this.settings.moveOnSave) return;
+				if (!(file instanceof obsidian.TFile) || file.extension === "md") return;
+				return this.handleAutoMoveTrigger(file);
 			}),
 		);
 
 		this.registerEvent(
-			this.app.vault.on("modify", (file) => {
+			this.app.metadataCache.on("changed", (file) => {
 				if (!this.settings.moveOnSave) return;
-				if (!(file instanceof obsidian.TFile)) return;
-				this.handleAutoMoveTrigger(file);
+				return this.handleAutoMoveTrigger(file);
 			}),
 		);
 

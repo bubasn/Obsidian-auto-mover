@@ -175,15 +175,24 @@ export class Vault {
 	}
 }
 
+type Handler = (...args: any[]) => unknown;
+
 export interface App {
 	vault: Vault;
 	fileManager: { renameFile(file: TAbstractFile, newPath: string): Promise<void> };
-	metadataCache: { getFileCache(file: TFile): FileCache | null };
+	metadataCache: { getFileCache(file: TFile): FileCache | null; on: (...args: unknown[]) => unknown };
 	workspace: {
 		on: (...args: unknown[]) => unknown;
 		trigger: (...args: unknown[]) => unknown;
 	};
 	plugins?: { plugins: Record<string, unknown> };
+	/** Test-only: every handler registered through vault/workspace/metadataCache `.on(name, cb)`, keyed "<source>:<name>". See `emit`. */
+	handlers: Map<string, Handler[]>;
+}
+
+/** Test-only: fires every handler the plugin registered for `source`'s `name` event, and waits for any async ones. */
+export async function emit(app: App, source: "vault" | "workspace" | "metadataCache", name: string, ...args: unknown[]): Promise<void> {
+	await Promise.all((app.handlers.get(`${source}:${name}`) ?? []).map((handler) => handler(...args)));
 }
 
 export function createTestApp(
@@ -192,16 +201,25 @@ export function createTestApp(
 	plugins: Record<string, unknown> = {},
 ): App {
 	const vault = new Vault(basePath);
+	const handlers = new Map<string, Handler[]>();
+	const recorder = (source: string) => (name: string, cb: Handler) => {
+		const key = `${source}:${name}`;
+		handlers.set(key, [...(handlers.get(key) ?? []), cb]);
+		return {};
+	};
+	vault.on = recorder("vault") as Vault["on"];
 	return {
 		vault,
+		handlers,
 		// The shim has no link index to rewrite, so this is just vault.rename under a
 		// different name - enough to exercise callers that now use fileManager.renameFile.
 		fileManager: { renameFile: (file, newPath) => vault.rename(file, newPath) },
 		metadataCache: {
 			getFileCache: (file: TFile) => fileCaches.get(file.path) ?? null,
+			on: recorder("metadataCache"),
 		},
 		workspace: {
-			on: () => ({}),
+			on: recorder("workspace"),
 			trigger: () => {},
 		},
 		plugins: { plugins },
