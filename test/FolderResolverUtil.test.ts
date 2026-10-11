@@ -77,3 +77,31 @@ describe("FolderResolverUtil.resolve", () => {
 		expect(result).toEqual({ path: "Areas/Course (1DL042) Archive", matchType: "fuzzy" });
 	});
 });
+
+describe("FolderResolverUtil.resolve - nested and case-insensitive segments", () => {
+	it("fuzzy-matches a missing intermediate segment (sub-rule under a captured code)", () => {
+		mkdirp(vault.dir, "Projects/UU/1DL042 - Programmering");
+		const result = folderResolverUtil.resolve("Projects/UU/1dl042/important", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Projects/UU/1DL042 - Programmering/important", matchType: "created" });
+	});
+
+	it("reports fuzzy when every segment resolves to an existing folder", () => {
+		mkdirp(vault.dir, "Projects/UU/1DL042 - Programmering/important");
+		const result = folderResolverUtil.resolve("Projects/UU/1dl042/important", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Projects/UU/1DL042 - Programmering/important", matchType: "fuzzy" });
+	});
+
+	it("is ambiguous when an intermediate segment has several candidates", () => {
+		mkdirp(vault.dir, "Projects/1DL999 - A");
+		mkdirp(vault.dir, "Projects/1DL999 - B");
+		const result = folderResolverUtil.resolve("Projects/1dl999/important", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result.matchType).toBe("ambiguous");
+	});
+
+	it("prefers a differently-cased same-name sibling over prefix matches instead of calling it ambiguous", () => {
+		mkdirp(vault.dir, "Areas/1dl042");
+		mkdirp(vault.dir, "Areas/1DL042 - Programmering");
+		const result = folderResolverUtil.resolve("Areas/1DL042", { fuzzyEnabled: true, matchStrategy: "startsWith" });
+		expect(result).toEqual({ path: "Areas/1dl042", matchType: "fuzzy" });
+	});
+});

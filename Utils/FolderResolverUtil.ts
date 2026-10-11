@@ -58,12 +58,14 @@ function matchesStrategy(name: string, code: string, strategy: MatchStrategy): b
  *
  * Resolution order:
  * 1. Exact path already exists -> use it.
- * 2. Fuzzy matching disabled, or the parent folder doesn't exist yet -> fall back
- *    to today's behavior (caller creates the literal path).
- * 3. Otherwise, look for existing sibling folders under the parent whose name
- *    matches the final path segment under the given strategy. Zero matches -> the
- *    literal path gets created. Exactly one match -> route into it. More than one
- *    match is ambiguous - callers must fail safe (skip the move) rather than guess.
+ * 2. Fuzzy matching disabled -> fall back to today's behavior (caller creates the
+ *    literal path).
+ * 3. Otherwise, walk the path segment by segment: a segment that exists is used as
+ *    is; a missing one is matched against the existing sibling folders under the
+ *    already-resolved parent with the given strategy. Zero matches -> that segment
+ *    and everything below it get created literally. Exactly one match (or exactly
+ *    one whose name equals the segment case-insensitively) -> route into it. More
+ *    than one match is ambiguous - callers must fail safe (skip the move).
  */
 class FolderResolverUtil {
 	private static instance: FolderResolverUtil;
@@ -92,12 +94,6 @@ class FolderResolverUtil {
 		return abstractFile instanceof TFolder ? abstractFile : null;
 	}
 
-	private splitParentAndLeaf(computedPath: string): { parentPath: string; leaf: string } {
-		const segments = computedPath.split("/").filter((segment) => segment.length > 0);
-		const leaf = segments.pop() ?? "";
-		return { parentPath: segments.join("/"), leaf };
-	}
-
 	public resolve(computedPath: string, options: FolderResolveOptions): FolderResolution {
 		if (this.isFolder(computedPath)) {
 			return { path: computedPath, matchType: "exact" };
@@ -107,28 +103,50 @@ class FolderResolverUtil {
 			return { path: computedPath, matchType: "created" };
 		}
 
-		const { parentPath, leaf } = this.splitParentAndLeaf(computedPath);
-		const parentFolder = this.getFolder(parentPath);
-		if (parentFolder == null || leaf === "") {
+		// Walk the path one segment at a time, so a missing *intermediate* segment (e.g.
+		// a sub-rule's "important" under a captured course code "1dl042") is resolved
+		// against an existing "1DL042 - Programmering" too, instead of only the last
+		// segment being fuzzy-matched and a bare "1dl042/important" getting created.
+		const segments = computedPath.split("/").filter((segment) => segment.length > 0);
+		if (segments.length === 0) {
 			return { path: computedPath, matchType: "created" };
 		}
 
-		const matches = parentFolder.children.filter(
-			(child): child is TFolder =>
-				child instanceof TFolder && matchesStrategy(child.name, leaf, options.matchStrategy),
-		);
+		let current = "";
+		let usedFuzzy = false;
+		for (let i = 0; i < segments.length; i++) {
+			const segment = segments[i];
+			const literal = current === "" ? segment : `${current}/${segment}`;
+			if (this.isFolder(literal)) {
+				current = literal;
+				continue;
+			}
 
-		if (matches.length === 0) {
-			return { path: computedPath, matchType: "created" };
+			const parentFolder = this.getFolder(current);
+			let matches = (parentFolder?.children ?? []).filter(
+				(child): child is TFolder => child instanceof TFolder && matchesStrategy(child.name, segment, options.matchStrategy),
+			);
+			if (matches.length > 1) {
+				// A sibling whose name is the segment itself (just differently cased) is
+				// not ambiguous with "<segment> - Something" - prefer it.
+				const sameName = matches.filter((m) => m.name.toLowerCase() === segment.toLowerCase());
+				if (sameName.length === 1) matches = sameName;
+			}
+
+			if (matches.length > 1) {
+				return { path: computedPath, matchType: "ambiguous", candidates: matches.map((m) => m.path) };
+			}
+			if (matches.length === 1) {
+				current = matches[0].path;
+				usedFuzzy = true;
+				continue;
+			}
+
+			const rest = segments.slice(i).join("/");
+			return { path: current === "" ? rest : `${current}/${rest}`, matchType: "created" };
 		}
-		if (matches.length === 1) {
-			return { path: matches[0].path, matchType: "fuzzy" };
-		}
-		return {
-			path: computedPath,
-			matchType: "ambiguous",
-			candidates: matches.map((m) => m.path),
-		};
+
+		return { path: current, matchType: usedFuzzy ? "fuzzy" : "exact" };
 	}
 }
 
