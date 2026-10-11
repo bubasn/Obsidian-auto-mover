@@ -115,8 +115,9 @@ class MovingUtil {
 
 		// A note named like its new folder ("1DL777.md" into ".../1DL777") *is* that
 		// folder's note - creating one from the template first would take its path, and
-		// the move itself would then fail on the name collision.
-		const isOwnFolderNote = file.name === `${destinationFolder.split("/").pop()}.md`;
+		// the move itself would then fail on the name collision. Compared ignoring case,
+		// since "C400.md" and "c400.md" are the same file on macOS/Windows.
+		const isOwnFolderNote = file.name.toLowerCase() === `${destinationFolder.split("/").pop()}.md`.toLowerCase();
 		if (folderWasMissing && resolution.matchType === "created" && options.templatePath && !isOwnFolderNote) {
 			await templaterUtil.createFolderNote(destinationFolder, options.templatePath);
 		}

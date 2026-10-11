@@ -282,4 +282,18 @@ describe("MovingUtil.moveFile", () => {
 		expect(readFile(vault.dir, "Areas/1DL777/1DL777.md")).toBe("my course note");
 		expect(exists(vault.dir, "1DL777.md")).toBe(false);
 	});
+
+	it("treats a note that differs from the new folder only in letter case as its folder note too", async () => {
+		writeFile(vault.dir, "C400.md", "mine");
+		writeFile(vault.dir, "Templates/Course.md", "template");
+		const app = createTestApp(vault.dir);
+		movingUtil.init(app);
+		templaterUtil.init(app);
+		vi.spyOn(loggerUtil, "warnNotice").mockImplementation(() => {});
+
+		const outcome = await movingUtil.moveFile(getFile(vault.dir, "C400.md"), "Areas/c400", { templatePath: "Templates/Course.md" });
+
+		expect(outcome).toBe("moved");
+		expect(fs.readdirSync(path.join(vault.dir, "Areas/c400"))).toEqual(["C400.md"]);
+	});
 });
