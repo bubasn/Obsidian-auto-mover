@@ -25,6 +25,8 @@ class MovingUtil {
 	private app: App;
 	/** Tail of the move queue - see moveFile. */
 	private queue: Promise<unknown> = Promise.resolve();
+	/** Paths this util is moving files to. Their vault "rename" events are the plugin's own, not the user's. */
+	private ownMoves = new Set<string>();
 
 	private constructor() {}
 
@@ -47,6 +49,11 @@ class MovingUtil {
 
 	public isFolder(path: string): boolean {
 		return this.app.vault.getAbstractFileByPath(path) instanceof TFolder;
+	}
+
+	/** True (once) if a "rename" event for `path` comes from one of this util's own moves. */
+	public consumeOwnMove(path: string): boolean {
+		return this.ownMoves.delete(path);
 	}
 
 	/**
@@ -130,9 +137,11 @@ class MovingUtil {
 		try {
 			// fileManager.renameFile (not vault.rename) so links/embeds pointing at this
 			// file elsewhere in the vault get rewritten to the new path instead of breaking.
+			this.ownMoves.add(targetPath);
 			await this.app.fileManager.renameFile(file, targetPath);
 			return "moved";
 		} catch (e) {
+			this.ownMoves.delete(targetPath);
 			loggerUtil.error(`Failed to move "${file.path}" -> "${targetPath}": ${e}`);
 			await this.removeCreated(createdPaths);
 			return "error";

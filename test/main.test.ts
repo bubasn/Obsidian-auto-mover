@@ -254,3 +254,54 @@ describe("unreadable data.json (OPEN-12)", () => {
 		expect(saveData).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe("rename trigger (OPEN-07)", () => {
+	async function loadPlugin(settings: Record<string, unknown>) {
+		const app = createTestApp(vault.dir, caches);
+		// Like Obsidian, a move fires vault "rename" (without waiting for the handlers).
+		const pending: Promise<unknown>[] = [];
+		app.fileManager.renameFile = async (file, newPath) => {
+			const oldPath = file.path;
+			await app.vault.rename(file, newPath);
+			pending.push(emit(app, "vault", "rename", file, oldPath));
+		};
+		const p = new AutoMoverPlugin(app as never, { id: "auto-mover" } as never);
+		p.loadData = async () => ({
+			schemaVersion: 3,
+			rules: [new Rule({ matchType: "fileName", pattern: "^Invoice" }, "Finance")],
+			...settings,
+		});
+		await p.onload();
+		return { app, p, settle: () => Promise.all(pending) };
+	}
+
+	it("moves a note renamed so a file-name rule now matches", async () => {
+		writeFile(vault.dir, "Invoice 1.md", "");
+		caches.set("Invoice 1.md", {});
+		const { app, settle } = await loadPlugin({ moveOnOpen: true, moveOnSave: false });
+		await emit(app, "vault", "rename", app.vault.getAbstractFileByPath("Invoice 1.md"), "Draft.md");
+		await settle();
+		expect(exists(vault.dir, "Finance/Invoice 1.md")).toBe(true);
+	});
+
+	it("does nothing when both move on open and move on save are off", async () => {
+		writeFile(vault.dir, "Invoice 1.md", "");
+		caches.set("Invoice 1.md", {});
+		const { app } = await loadPlugin({ moveOnOpen: false, moveOnSave: false });
+		await emit(app, "vault", "rename", app.vault.getAbstractFileByPath("Invoice 1.md"), "Draft.md");
+		expect(exists(vault.dir, "Invoice 1.md")).toBe(true);
+	});
+
+	it("ignores the rename event of the plugin's own move, so it can't loop", async () => {
+		writeFile(vault.dir, "Invoice 1.md", "");
+		caches.set("Invoice 1.md", {});
+		caches.set("Finance/Invoice 1.md", {});
+		const { app, p, settle } = await loadPlugin({ moveOnOpen: false, moveOnSave: true });
+		const attempts = vi.spyOn(p, "matchAndMoveFile");
+		await emit(app, "vault", "rename", app.vault.getAbstractFileByPath("Invoice 1.md"), "Draft.md");
+		await settle();
+		await settle();
+		expect(exists(vault.dir, "Finance/Invoice 1.md")).toBe(true);
+		expect(attempts).toHaveBeenCalledTimes(1);
+	});
+});

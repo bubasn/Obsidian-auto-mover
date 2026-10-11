@@ -50,7 +50,7 @@ export class SettingsTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Move on open")
-			.setDesc("Move a note when you open it, if a rule matches.")
+			.setDesc("Move a note when you open it, if a rule matches. With this or Move on save on, renaming a file also checks it.")
 			.addToggle((cb) =>
 				cb.setValue(this.plugin.settings.moveOnOpen).onChange(async (value) => {
 					this.plugin.settings.moveOnOpen = value;

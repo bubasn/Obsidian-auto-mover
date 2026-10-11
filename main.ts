@@ -79,6 +79,18 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 			}),
 		);
 
+		// A rename can make a file-name rule match. It counts as an edit, so it runs when
+		// either per-note trigger is on. The plugin's own moves are renames too; they're
+		// skipped, so a move can never trigger another one.
+		this.registerEvent(
+			this.app.vault.on("rename", (file) => {
+				if (!this.settings.moveOnOpen && !this.settings.moveOnSave) return;
+				if (!(file instanceof obsidian.TFile)) return;
+				if (movingUtil.consumeOwnMove(file.path)) return;
+				return this.handleAutoMoveTrigger(file);
+			}),
+		);
+
 		this.registerEvent(
 			this.app.workspace.on("AutoMover:automatic-moving-update", () => {
 				loggerUtil.debug("Automatic moving update");
@@ -180,7 +192,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		loggerUtil.infoNotice(lines.join("\n"));
 	}
 
-	/** Shared by the "move on open" and "move on save" triggers - one match/move attempt for a single file, with a Notice for a successful move (always) or a skip/failure (only when `settings.notifyOnSkip` is on). */
+	/** Shared by the "move on open", "move on save" and rename triggers - one match/move attempt for a single file, with a Notice for a successful move (always) or a skip/failure (only when `settings.notifyOnSkip` is on). */
 	private async handleAutoMoveTrigger(file: obsidian.TFile | null): Promise<void> {
 		if (file == null || file.path == null) return;
 		if (!this.isMetadataReady(file)) return;
