@@ -60,6 +60,8 @@ export interface RulePreviewResult {
 	index: number;
 	path: string;
 	resolution: FolderResolution;
+	/** Folder-note template of the deepest matching rule - added only when the move creates the folder. */
+	templatePath?: string;
 	/** Effective auto-create-folders setting for this match (the matching rule's own override, or the global default) - only meaningful when `resolution.matchType === "created"`. */
 	autoCreateFolders: boolean;
 	/** Other top-level rules, further down the list, that would *also* match this same input but never get a chance to run since the winning rule (first match wins) already claimed it. Lets "Try it" flag rules that quietly never fire. */
@@ -71,7 +73,12 @@ export interface ExclusionPreviewResult {
 	index: number;
 }
 
-/** Checks exclusions first (same precedence as the real plugin), then rules. */
+/**
+ * Checks exclusions first (same precedence as the real plugin), then rules.
+ * `currentFolder` is where the note is now (the live destination preview passes it; the
+ * settings tab's test box has no real note) - with several fuzzy candidates, a note
+ * already in one of them stays there, as in a real move.
+ */
 export function previewMatch(
 	ctx: NoteContext,
 	rules: Rule[],
@@ -79,6 +86,7 @@ export function previewMatch(
 	fuzzyEnabled: boolean,
 	defaultStrategy: MatchStrategy,
 	defaultAutoCreateFolders: boolean,
+	currentFolder?: string,
 ): { excluded: ExclusionPreviewResult } | { rule: RulePreviewResult } | null {
 	const excludedIndex = exclusionRules.findIndex((exclusion) => ruleEngineUtil.isExcluded([exclusion], ctx));
 	if (excludedIndex !== -1) {
@@ -96,6 +104,7 @@ export function previewMatch(
 			: folderResolverUtil.resolve(normalizedPath, {
 					fuzzyEnabled,
 					matchStrategy: destination.matchStrategy ?? defaultStrategy,
+					currentFolder,
 				});
 
 	const shadowed: ShadowedRuleMatch[] = [];
@@ -112,6 +121,7 @@ export function previewMatch(
 			path: destination.path,
 			resolution,
 			autoCreateFolders: destination.autoCreateFolders ?? defaultAutoCreateFolders,
+			templatePath: destination.templatePath,
 			shadowed,
 		},
 	};
