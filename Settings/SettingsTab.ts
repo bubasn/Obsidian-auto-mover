@@ -112,6 +112,18 @@ export class SettingsTab extends PluginSettingTab {
 		showTimerValidity(timerUtil.formatTime(this.plugin.settings.timer));
 
 		new Setting(containerEl)
+			.setName("Show where a note will go")
+			.setDesc(
+				"Show a card in the open note with the folder the rules would move it to, updated as you type a tag or property. Green: the folder exists. Orange: it will be created. Red: the note won't move, and why. Hidden while no rule matches. It never moves anything itself.",
+			)
+			.addToggle((cb) =>
+				cb.setValue(this.plugin.settings.showDestinationPreview).onChange(async (value) => {
+					this.plugin.settings.showDestinationPreview = value;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
 			.setName("Move all files now")
 			.setDesc("Check every file in the vault once and move the ones that match a rule. Also available as the \"Move files\" command and the ribbon icon.")
 			.addButton((button) => {
@@ -307,6 +319,7 @@ export class SettingsTab extends PluginSettingTab {
 			"A folder can't contain \"..\". A note is never moved onto an existing file with the same name.",
 			"A rule's \"More options\" can set a folder-note template. It is used only when that rule creates a new folder.",
 			"Use \"Test a note\" to see which rule matches a file name, tags or frontmatter, and where the note would go.",
+			"Turn on \"Show where a note will go\" to see the same answer in the note itself, updated as you type a tag.",
 		];
 		for (const text of items) list.createEl("li", { text });
 

@@ -9,6 +9,7 @@ export default defineConfig({
 			Utils: path.resolve(__dirname, "Utils"),
 			Settings: path.resolve(__dirname, "Settings"),
 			IO: path.resolve(__dirname, "IO"),
+			UI: path.resolve(__dirname, "UI"),
 			main: path.resolve(__dirname, "main.ts"),
 		},
 	},

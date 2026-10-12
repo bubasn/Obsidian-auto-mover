@@ -24,6 +24,8 @@ export interface AutoMoverSettings {
 	templatesFolder: string;
 	/** Whether a note that *isn't* moved (ambiguous match, duplicate name, missing folder, etc.) also raises a Notice popup. Off by default - these are still logged to the console; only a successful move gets a Notice. */
 	notifyOnSkip: boolean;
+	/** Show a card in the open note saying which folder the rules would move it to, updated as you type. Off by default. */
+	showDestinationPreview: boolean;
 	collapseSections: {
 		tutorial: boolean;
 	};
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Partial<AutoMoverSettings> = {
 	autoCreateFolders: true,
 	templatesFolder: "",
 	notifyOnSkip: false,
+	showDestinationPreview: false,
 	collapseSections: {
 		tutorial: false,
 	},

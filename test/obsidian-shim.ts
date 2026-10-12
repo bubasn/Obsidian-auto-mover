@@ -34,6 +34,70 @@ export class TFolder extends TAbstractFile {
 	children: TAbstractFile[] = [];
 }
 
+/** Enough of MarkdownView for the destination preview: a file, a content element and the editor text. */
+export class MarkdownView {
+	file: TFile | null;
+	contentEl: HTMLElement;
+	private data: string;
+
+	constructor(file: TFile | null, data = "") {
+		this.file = file;
+		this.data = data;
+		this.contentEl = typeof document !== "undefined" ? document.createElement("div") : ({} as HTMLElement);
+	}
+
+	getViewData(): string {
+		return this.data;
+	}
+
+	/** Test-only: what the user has typed so far. */
+	setViewData(data: string): void {
+		this.data = data;
+	}
+}
+
+/** Runs the function straight away, so tests don't wait on timers. */
+export function debounce<T extends unknown[]>(fn: (...args: T) => unknown, _wait?: number, _resetTimer?: boolean) {
+	const run = (...args: T) => {
+		fn(...args);
+		return run;
+	};
+	run.cancel = () => run;
+	run.run = () => undefined;
+	return run;
+}
+
+/**
+ * A tiny YAML subset - "key: value", "key: [a, b]" and "- item" lists - which is all the
+ * frontmatter in the tests uses. Throws on a line it can't read, like a half-typed one.
+ */
+export function parseYaml(yaml: string): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	let listKey: string | null = null;
+	for (const line of yaml.split(/\r?\n/)) {
+		if (line.trim() === "") continue;
+		const item = /^\s+-\s*(.*)$/.exec(line) ?? /^-\s*(.*)$/.exec(line);
+		if (item && listKey != null) {
+			(out[listKey] as unknown[]).push(item[1].trim());
+			continue;
+		}
+		const pair = /^([^:\s][^:]*):\s*(.*)$/.exec(line);
+		if (!pair) throw new Error(`Can't parse YAML line: ${line}`);
+		const [, key, value] = pair;
+		if (value === "") {
+			out[key] = [];
+			listKey = key;
+		} else if (/^\[.*\]$/.test(value)) {
+			out[key] = value.slice(1, -1).split(",").map((v) => v.trim()).filter(Boolean);
+			listKey = null;
+		} else {
+			out[key] = value;
+			listKey = null;
+		}
+	}
+	return out;
+}
+
 export class Notice {
 	message: string;
 	constructor(message: string, _duration?: number) {
@@ -197,6 +261,9 @@ export interface App {
 	workspace: {
 		on: (...args: unknown[]) => unknown;
 		trigger: (...args: unknown[]) => unknown;
+		/** Test-only: the view getActiveViewOfType returns. */
+		activeView: unknown;
+		getActiveViewOfType<T>(type: new (...args: never[]) => T): T | null;
 	};
 	plugins?: { plugins: Record<string, unknown> };
 	/** Test-only: every handler registered through vault/workspace/metadataCache `.on(name, cb)`, keyed "<source>:<name>". See `emit`. */
@@ -234,6 +301,10 @@ export function createTestApp(
 		workspace: {
 			on: recorder("workspace"),
 			trigger: () => {},
+			activeView: null,
+			getActiveViewOfType<T>(type: new (...args: never[]) => T): T | null {
+				return this.activeView instanceof type ? (this.activeView as T) : null;
+			},
 		},
 		plugins: { plugins },
 	};
@@ -305,6 +376,9 @@ export function installDomHelpers(): void {
 	};
 	proto.addClass = function (...cls: string[]) {
 		this.classList.add(...cls);
+	};
+	proto.removeClass = function (...cls: string[]) {
+		this.classList.remove(...cls);
 	};
 	proto.toggleVisibility = function (visible: boolean) {
 		this.hidden = !visible;

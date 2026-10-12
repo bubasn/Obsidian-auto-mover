@@ -1,6 +1,7 @@
 import settingsIO from "IO/SettingsIO";
 import * as Settings from "Settings/Settings";
 import { SettingsTab } from "Settings/SettingsTab";
+import { DestinationPreviewCard } from "UI/DestinationPreviewCard";
 import loggerUtil from "Utils/LoggerUtil";
 import movingUtil, { type MoveOutcome } from "Utils/MovingUtil";
 import ruleEngineUtil from "Utils/RuleEngineUtil";
@@ -40,6 +41,8 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 	settings: Settings.AutoMoverSettings;
 	/** data.json exists but couldn't be read. The defaults are used, and saving is off so the file isn't silently replaced. An Import turns saving back on. */
 	settingsUnreadable = false;
+	/** The "Show where a note will go" card in the open note. */
+	destinationPreview: DestinationPreviewCard;
 
 	async onload() {
 		movingUtil.init(this.app);
@@ -48,6 +51,9 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 		this.settings = Settings.buildSettings(await this.loadSettingsData());
 		loggerUtil.init(this);
 		this.addSettingTab(new SettingsTab(this.app, this));
+
+		this.destinationPreview = new DestinationPreviewCard(this);
+		this.destinationPreview.register();
 
 		this.automaticMoving();
 
@@ -277,6 +283,7 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 	}
 
 	async saveSettings(): Promise<void> {
+		this.destinationPreview?.refresh();
 		if (this.settingsUnreadable) {
 			loggerUtil.warn("Settings not saved: data.json couldn't be read at load, so it is left untouched.");
 			return;
@@ -286,5 +293,6 @@ export default class AutoMoverPlugin extends obsidian.Plugin {
 
 	async onunload() {
 		timerUtil.stopTimer();
+		this.destinationPreview?.unload();
 	}
 }

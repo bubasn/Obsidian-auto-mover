@@ -149,6 +149,17 @@ describe("settings tab interactions", () => {
 		expect(root.querySelector(".amr-preview-result")?.textContent).toContain("Rule #1 matches");
 	});
 
+	it("'Show where a note will go' is off by default and saves when turned on", () => {
+		render(sample());
+		const setting = Array.from(root.querySelectorAll(".setting-item")).find((el) => el.textContent?.startsWith("Show where a note will go"));
+		const toggle = setting?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+		expect(toggle.checked).toBe(false);
+		toggle.checked = true;
+		toggle.dispatchEvent(new Event("change"));
+		expect(plugin.settings.showDestinationPreview).toBe(true);
+		expect(plugin.saveData).toHaveBeenCalled();
+	});
+
 	it("doesn't save a half-typed timer value ('5:00' used to become 5 hours)", () => {
 		render({ automaticMoving: true, timer: 300000 });
 		const timer = root.querySelector(".timer-setting input:not([type=checkbox])") as HTMLInputElement;

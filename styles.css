@@ -655,6 +655,167 @@ select.amr-mode-select {
   font-size: 0.95em;
 }
 
+/* Destination preview card (in the open note) ------------------------------------
+   Lives inside the note view's content element, outside .amr-settings. The tone sets
+   the left border and icon colour; the headline and detail always say the same thing
+   in words, so nothing depends on telling the colours apart. */
+
+.amr-dest-host {
+  position: relative;
+}
+
+.amr-dest-card {
+  --amr-dest-tone: var(--text-muted);
+  position: absolute;
+  right: 1em;
+  bottom: 1em;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  width: max-content;
+  max-width: min(26em, calc(100% - 2em));
+  padding: 0.55em 0.75em 0.6em;
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--amr-dest-tone);
+  border-radius: 0.5em;
+  background-color: var(--background-secondary);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+
+.amr-dest-card.is-ok {
+  --amr-dest-tone: var(--text-success, var(--color-green));
+}
+
+.amr-dest-card.is-create {
+  --amr-dest-tone: var(--text-warning, var(--color-orange));
+}
+
+.amr-dest-card.is-blocked {
+  --amr-dest-tone: var(--text-error, var(--color-red));
+}
+
+.amr-dest-card.is-excluded {
+  --amr-dest-tone: var(--text-faint);
+}
+
+.amr-dest-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.amr-dest-icon {
+  display: inline-flex;
+  color: var(--amr-dest-tone);
+}
+
+.amr-dest-icon svg,
+.amr-dest-root-icon svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.amr-dest-headline {
+  font-weight: 600;
+  color: var(--amr-dest-tone);
+}
+
+.amr-dest-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  width: 1.6em;
+  height: 1.6em;
+  padding: 0;
+  border: none;
+  border-radius: 0.3em;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.amr-dest-close:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.amr-dest-close:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+/* The folder path as a breadcrumb: one chip per folder, "new" ones dashed and labelled. */
+.amr-dest-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.amr-dest-root-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.amr-dest-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 0.3em;
+  background-color: var(--background-primary);
+  font-family: var(--font-monospace);
+  font-size: 0.95em;
+  word-break: break-word;
+}
+
+.amr-dest-segment.is-new {
+  border-style: dashed;
+  border-color: var(--text-warning, var(--color-orange));
+}
+
+.amr-dest-segment.is-collapsed {
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.amr-dest-card.is-blocked .amr-dest-segment.is-new {
+  border-color: var(--text-error, var(--color-red));
+}
+
+.amr-dest-card.is-blocked .amr-dest-new-label {
+  color: var(--text-error, var(--color-red));
+}
+
+.amr-dest-new-label {
+  font-family: var(--font-interface);
+  font-size: 0.75em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-warning, var(--color-orange));
+}
+
+.amr-dest-sep {
+  color: var(--text-faint);
+}
+
+.amr-dest-detail {
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.amr-dest-meta {
+  font-size: 0.9em;
+  color: var(--text-faint);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .amr-card,
   .amr-settings summary::before {
