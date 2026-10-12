@@ -62,12 +62,12 @@ const sample = () => ({
 });
 
 describe("settings tab layout", () => {
-	it("puts the essentials first: when to move, rules, exclusions, test, then collapsed advanced and help", () => {
+	it("puts the essentials first: when to move, test, rules, exclusions, then collapsed advanced and help", () => {
 		render(sample());
 		const headings = Array.from(root.querySelectorAll(".setting-item-heading:not(summary) .setting-item-name, summary"))
 			.map((el) => el.textContent ?? "")
 			.filter((t) => ["When to move", "Rules", "Exclusions", "Test a note", "Advanced", "How matching works"].some((h) => t.startsWith(h)));
-		expect(headings).toEqual(["When to move", "Rules (3)", "Exclusions (1)", "Test a note", "Advanced", "How matching works"]);
+		expect(headings).toEqual(["When to move", "Test a note", "Rules (3)", "Exclusions (1)", "Advanced", "How matching works"]);
 		const advanced = Array.from(root.querySelectorAll("details")).find((d) => d.querySelector("summary")?.textContent === "Advanced");
 		expect(advanced?.open).toBe(false);
 		expect(advanced?.textContent).toContain("Fuzzy folder matching");

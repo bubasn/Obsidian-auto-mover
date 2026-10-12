@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased (pass 3, 2026-10-11)
+## Unreleased
+
+### Changed
+- **Test a note** now sits above **Rules** and **Exclusions** instead of below them, so
+  you don't have to scroll past a long rule list to test a note. Its hint text now says
+  the match is marked *below*.
+
+## Pass 3 (2026-10-11)
 
 ### Added
 - Renaming a file is now a trigger. It runs when Move on open or Move on save is on,

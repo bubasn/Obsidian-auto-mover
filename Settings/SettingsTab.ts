@@ -122,7 +122,10 @@ export class SettingsTab extends PluginSettingTab {
 				});
 			});
 
-		// 2. Rules, 3. Exclusions, then the "Try it" box that tests both ------------------
+		// 2. "Test a note", then 3. Rules and 4. Exclusions -------------------------------
+		// The test box sits above the lists it tests, so it stays in reach no matter how
+		// long the rule list gets. It only reads `cardRegistry` when its input changes,
+		// by which time the cards below have registered themselves.
 		const cardRegistry = new Map<Rule | ExclusionRule, HTMLElement>();
 
 		let rulesSectionHandle: ReturnType<typeof renderRulesSection> | null = null;
@@ -140,6 +143,10 @@ export class SettingsTab extends PluginSettingTab {
 			exclusionsSectionHandle?.updateCount();
 		};
 
+		const previewSection = containerEl.createDiv({ cls: "amr-section" });
+		new Setting(previewSection).setName("Test a note").setHeading();
+		globalPreview = renderGlobalPreview(previewSection, this.plugin, cardRegistry);
+
 		rulesSectionHandle = renderRulesSection(containerEl, this.plugin, {
 			app: this.app,
 			onChange,
@@ -156,11 +163,7 @@ export class SettingsTab extends PluginSettingTab {
 			unregisterCard: (exclusion) => cardRegistry.delete(exclusion),
 		});
 
-		const previewSection = containerEl.createDiv({ cls: "amr-section" });
-		new Setting(previewSection).setName("Test a note").setHeading();
-		globalPreview = renderGlobalPreview(previewSection, this.plugin, cardRegistry);
-
-		// 4. Advanced (collapsed) ------------------------------------------------------------
+		// 5. Advanced (collapsed) ------------------------------------------------------------
 		const advanced = this.createCollapsible(containerEl, "Advanced", false);
 
 		new Setting(advanced).setName("Folder matching").setHeading();
@@ -273,7 +276,7 @@ export class SettingsTab extends PluginSettingTab {
 				});
 			});
 
-		// 5. Help (collapsible, remembers its state) ------------------------------------------
+		// 6. Help (collapsible, remembers its state) ------------------------------------------
 		const tutorialBody = this.createCollapsible(containerEl, "How matching works", !this.plugin.settings.collapseSections.tutorial, async (open) => {
 			this.plugin.settings.collapseSections.tutorial = !open;
 			await save();

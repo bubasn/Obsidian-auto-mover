@@ -31,7 +31,7 @@ export function renderGlobalPreview(
 	const box = containerEl.createDiv({ cls: "amr-preview amr-preview-global", attr: { role: "group", "aria-label": "Test a note" } });
 	box.createEl("p", {
 		cls: "amr-section-desc",
-		text: "Enter a sample file name, tags or frontmatter. The matching exclusion or rule is marked above, in the same order real moves use. Nothing is moved.",
+		text: "Enter a sample file name, tags or frontmatter. The matching rule or exclusion is marked below, in the same order real moves use. Nothing is moved.",
 	});
 
 	const row = box.createDiv({ cls: "amr-preview-row" });

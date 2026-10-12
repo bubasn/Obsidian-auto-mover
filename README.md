@@ -131,14 +131,15 @@ folder, failed). They are always logged to the console.
 ## Settings layout
 
 1. **When to move**: Move on open (on), Move on save (off), Move on a timer (off), Move all files now.
-2. **Rules**: cards with match type, condition, folder, sub-rules, and per-rule **More
+2. **Test a note**: enter a sample name/path, tags or frontmatter. The matching exclusion or
+   rule (and sub-rule) is marked with a badge, the destination is shown, and rules further
+   down that would also match but never run are flagged. It sits above the lists so it
+   stays in reach however long the rule list gets.
+3. **Rules**: cards with match type, condition, folder, sub-rules, and per-rule **More
    options** (strategy, create folders, template). Each card has a name, an on/off toggle,
    duplicate, delete (click twice, then Undo), collapse (shows a one-line summary), and a
    drag handle (or focus it and press Up/Down).
-3. **Exclusions**: the same cards, with one condition each.
-4. **Test a note**: enter a sample name/path, tags or frontmatter. The matching exclusion or
-   rule (and sub-rule) is marked with a badge, the destination is shown, and rules further
-   down that would also match but never run are flagged.
+4. **Exclusions**: the same cards, with one condition each.
 5. **Advanced** (collapsed): Fuzzy folder matching (on) and Default match strategy (Starts
    with), Create missing folders (on), Templates folder, Show a notice when a note isn't
    moved (off), Debug logging (off), Export/Import.
