@@ -4,7 +4,7 @@ Personal fork of [al0cam/AutoMover](https://github.com/al0cam/AutoMover) (plugin
 It moves notes and other files into folders by ordered rules on the file name, tags or a
 frontmatter field. On top of the original it adds fuzzy folder matching, AND/OR
 multi-tag rules, nested sub-rules, a simple pattern builder, a live "Test a note"
-preview and folder-note templates.
+preview, a live "where will this note go" card in the editor, and folder-note templates.
 
 ## How a file is routed
 
@@ -110,6 +110,42 @@ folder note is logged as created. Without Templater the template text is copied 
 and a notice says so once per session. A note that is itself named like the
 new folder becomes the folder note, and no template copy is made.
 
+## Destination preview
+
+Turn on **Show where a note will go** (Settings → AutoMover Enhanced → When to move) to
+get a small card in the bottom-right corner of the open note. As soon as a tag, property
+or file name makes a rule match, it shows which folder the note will go to:
+
+```
+ ✓ Will move to                                   ×
+ 📁 Courses › 1DL042 - Programmering › important NEW
+ The folders marked "new" don't exist yet and will be created.
+ Rule 2 "Courses" › "Important" · Moves when the note is saved.
+```
+
+| Colour | Headline | When |
+| --- | --- | --- |
+| Green | Will move to | The folder exists (also after a fuzzy match, e.g. `#course/1dl042` → `1DL042 - Programmering`). |
+| Orange | Will move to | Some folders don't exist yet and will be created. They are dashed and labelled **new**. A rule's folder-note template is named too. |
+| Red | Won't move | The move would be skipped: the folder is missing and creating folders is off (labelled **missing**), several folders match (their names are listed), a file with the same name is already there, or the folder can't be used (`..`, an unfilled `$2`). |
+| Grey | Won't move | A rule matches, but an exclusion keeps the note in place. |
+| Green | Already in its folder | Shown after the note was moved there. A note that is already filed correctly gets no card when you open it. |
+
+The bottom line names the rule (and sub-rules) that matched and which trigger will move
+the note. Every state is spelled out in words, so the colours are only a second cue. A
+deep path is shortened to its first folder, `…` and the last folders (hover for the full
+path); folders that will be created are never hidden.
+
+- The card reads the note's text in the editor, so it updates as you type (after a
+  short pause), not only after Obsidian saves the note. Tags in code blocks, inline code
+  and comments are ignored. While frontmatter is half-typed and can't be parsed, the
+  last saved properties are used.
+- It runs the same checks as a real move: exclusions, rule order, sub-rules, `$1`
+  substitution, fuzzy matching (a note already inside one of several candidates stays),
+  create-missing-folders (global and per rule) and the duplicate-name check.
+- It never moves anything itself. **×** hides it until the destination changes. It's
+  hidden while no rule matches, and off by default.
+
 ## Triggers
 
 | Trigger | When |
@@ -130,7 +166,8 @@ folder, failed). They are always logged to the console.
 
 ## Settings layout
 
-1. **When to move**: Move on open (on), Move on save (off), Move on a timer (off), Move all files now.
+1. **When to move**: Move on open (on), Move on save (off), Move on a timer (off), Show
+   where a note will go (off, see [Destination preview](#destination-preview)), Move all files now.
 2. **Test a note**: enter a sample name/path, tags or frontmatter. The matching exclusion or
    rule (and sub-rule) is marked with a badge, the destination is shown, and rules further
    down that would also match but never run are flagged. It sits above the lists so it

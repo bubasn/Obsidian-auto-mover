@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+- **Show where a note will go** (When to move, off by default). A card in the open note
+  shows which folder the rules would move it to, updated as you type a tag, property or
+  file name. Green: the folder exists (or a fuzzy match was found). Orange: the folders
+  marked "new" will be created. Red: the move would be skipped, with the reason
+  (folder missing and creating folders off, ambiguous match, name already taken,
+  unusable folder). Grey: an exclusion keeps the note in place. It names the rule and
+  sub-rules that matched and the trigger that will move the note, can be hidden until
+  the destination changes, and never moves anything itself.
+  See README → Destination preview.
+- `previewMatch` takes the note's current folder, so the preview resolves several fuzzy
+  candidates the way a real move does.
+
 ### Changed
 - **Test a note** now sits above **Rules** and **Exclusions** instead of below them, so
   you don't have to scroll past a long rule list to test a note. Its hint text now says
